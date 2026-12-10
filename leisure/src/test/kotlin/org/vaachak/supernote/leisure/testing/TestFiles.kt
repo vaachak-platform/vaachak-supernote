@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream
 
 /** Builds small, valid EPUB 3 files for tests. Nothing copyrighted; all text is synthetic. */
 object TestEpub {
-    fun bytes(title: String = "Test Book", author: String = "Test Author", withCover: Boolean = true): ByteArray {
+    fun bytes(title: String = "Test Book", author: String = "Test Author", withCover: Boolean = true, cover: ByteArray? = null): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             // EPUB requires an uncompressed "mimetype" entry first.
@@ -66,7 +66,7 @@ object TestEpub {
             for (n in 1..2) put("OEBPS/chapter$n.xhtml", """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter $n</title></head>
 <body><h1 id="part">Chapter $n</h1><p>Synthetic text for chapter $n.</p></body></html>""".toByteArray())
-            if (withCover) put("OEBPS/cover.png", png(300, 450))
+            if (withCover) put("OEBPS/cover.png", cover ?: png(300, 450))
         }
         return out.toByteArray()
     }

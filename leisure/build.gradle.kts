@@ -62,7 +62,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Real Skia-backed Bitmap/BitmapFactory, so comic pages and covers decode in JVM tests.
-        unitTests.all { it.systemProperty("robolectric.graphicsMode", "NATIVE") }
+        unitTests.all { test ->
+            test.systemProperty("robolectric.graphicsMode", "NATIVE")
+            // tools/supernote_screenshots.sh passes -Pvaachak.screenshots=<folder> for release pictures.
+            providers.gradleProperty("vaachak.screenshots").orNull?.let { test.systemProperty("vaachak.screenshots.dir", it) }
+        }
     }
 
     compileOptions {
