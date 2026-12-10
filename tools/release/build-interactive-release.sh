@@ -32,7 +32,8 @@ case "$key_path" in
   '~/'*) key_path="$HOME/${key_path#\~/}" ;;
 esac
 if [[ ! -f "$key_path" || ! -r "$key_path" ]]; then
-  echo "ERROR: keystore not found or not readable: $key_path" >&2
+  echo "ERROR: keystore not found or not readable: '$key_path'" >&2
+  echo "Expected default: $DEFAULT_KEYSTORE" >&2
   exit 1
 fi
 # Canonical path permits spaces and relative paths entered by users.
@@ -46,6 +47,8 @@ if [[ -z "$key_alias" ]]; then
   echo 'ERROR: key alias cannot be empty.' >&2
   exit 1
 fi
+printf '\nSigning with:\n  Keystore: %s\n  Alias:    %s\n  APK out:  %s\n\n' \
+  "$key_path" "$key_alias" "$repo_root/leisure/build/outputs/apk/release/"
 IFS= read -r -s -p 'Keystore password: ' store_password
 printf '\n'
 if [[ -z "$store_password" ]]; then
@@ -77,7 +80,7 @@ fi
 found=0
 while IFS= read -r -d '' apk; do
   found=1
-  printf '%s\n' "$apk"
+  printf 'APK: %s\n' "$apk"
   shasum -a 256 "$apk"
 done < <(find "$apk_dir" -maxdepth 1 -type f -name '*.apk' -print0)
 if [[ "$found" -eq 0 ]]; then
