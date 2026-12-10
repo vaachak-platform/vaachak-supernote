@@ -37,7 +37,7 @@ fun SettingsScreen(settings: AppSettings, versionName: String, modifier: Modifie
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Section("Screen refresh")
-        Text("Flash the screen black every few page turns to clear e-ink ghosting.", style = MaterialTheme.typography.bodySmall)
+        Text("Fully refresh the screen every few page turns to clear e-ink ghosting.", style = MaterialTheme.typography.bodySmall)
         Choices(listOf(0 to "Off", 3 to "Every 3", 6 to "Every 6", 10 to "Every 10"), refresh) {
             refresh = it; settings.refreshInterval = it
         }

@@ -58,6 +58,7 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.core.eink.RefreshPolicy
+import org.vaachak.supernote.core.eink.SupernotePanel
 import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.ui.books.BookShelfStore
@@ -162,10 +163,16 @@ class EpubReaderActivity : AppCompatActivity() {
         }
     }
 
-    /** One black frame over the page forces a full e-ink redraw and clears ghosting. */
+    /**
+     * Clear ghosting: ask the Supernote firmware for a full update, or else draw one black frame
+     * over the page, which forces the same full redraw on any e-ink panel.
+     */
     private fun flash() {
-        flashView.visibility = View.VISIBLE
-        flashView.postDelayed({ flashView.visibility = View.GONE }, FLASH_MILLIS)
+        flashView.postDelayed({
+            if (SupernotePanel.requestFullRefresh(flashView.context)) return@postDelayed
+            flashView.visibility = View.VISIBLE
+            flashView.postDelayed({ flashView.visibility = View.GONE }, FLASH_MILLIS)
+        }, SETTLE_MILLIS)
     }
 
     private fun setChrome(visible: Boolean) {
@@ -269,6 +276,7 @@ class EpubReaderActivity : AppCompatActivity() {
         private const val EXTRA_BOOK_ID = "book_id"
         private const val NAVIGATOR_TAG = "epub_navigator"
         private const val FLASH_MILLIS = 120L
+        private const val SETTLE_MILLIS = 80L
         private const val FONT_STEP = 0.1
 
         fun intent(context: Context, bookId: String): Intent =
