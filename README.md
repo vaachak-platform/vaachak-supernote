@@ -15,18 +15,31 @@ Offline-first Vaachak reading apps for Supernote e-ink tablets. Built for the **
 
 Part of the [Vaachak Platform](https://github.com/vaachak-platform), alongside [Leisure Vaachak](https://github.com/vaachak-platform/vaachak-mobile) for Android 11+, [Vaachak Study](https://github.com/vaachak-platform/vaachak-study) and [Vaachak OS](https://github.com/vaachak-platform/vaachak-os).
 
-## What's in v0.1
+## What's in 1.0.0
+
+See the [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md).
 
 | Area | Features |
 | --- | --- |
-| Home | Continue reading, recent books and comics, left navigation rail |
+| Home | Continue reading, recent books and comics, left navigation rail for Home, Books, Comics, Catalog and Settings |
 | Books | EPUB import (copied into app storage); shelf with Reading / Not started / Finished filters, search, sort, grid or list; page count and time left; contents, bookmarks and full-text search; text size, font, spacing, margins, book or Vaachak styling |
 | Comics | CBZ / CBR and image-folder import; left-to-right, manga right-to-left, vertical pager, continuous and webtoon layouts; zoom; page strip; per-title view settings |
 | E-ink | Pure black-on-white UI, no page-turn animation, optional black flash every N page turns to clear ghosting |
-| Catalog | Project Gutenberg, Standard Ebooks, ManyBooks and Wikisource built in; add your own OPDS catalogs (Calibre, COPS) with an optional sign-in; browse, search and download EPUB, CBZ and CBR straight to the shelves |
+| Catalog | Project Gutenberg, Standard Ebooks, ManyBooks and Wikisource built in; Wikisource lists and searches every book in English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu; add your own OPDS catalogs (Calibre, COPS) with an optional sign-in; browse, search and download EPUB, CBZ and CBR straight to the shelves |
 | Privacy | No accounts, no tracking. The only network use is the catalogs you open, over HTTPS only; catalog passwords are encrypted with the Android Keystore |
 
 Not in this version: sync (next phase), audio and AI (not planned for Supernote).
+
+## Screenshots
+
+Release screenshots are attached to each [GitHub release](https://github.com/vaachak-platform/vaachak-supernote/releases). To make them yourself at A5X size (1404 × 1872):
+
+```bash
+tools/supernote_screenshots.sh render    # draws the tour in docs/screens.txt from sample public-domain books
+tools/supernote_screenshots.sh device    # or captures each screen from a connected Supernote over adb
+```
+
+Both write PNGs to `screenshots/release/`.
 
 ## Layout
 
@@ -38,7 +51,7 @@ The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to i
 
 ## Install on a Supernote
 
-See [installation](docs/INSTALL_INSTRUCTIONS.md). Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
+See [installation](docs/INSTALL_INSTRUCTIONS.md). Signed APKs and `SHA256SUMS.txt` are on the [Releases](https://github.com/vaachak-platform/vaachak-supernote/releases) page. Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
 
 ## Build
 
@@ -56,6 +69,7 @@ Requires JDK 21 and the Android SDK.
 - [User guide](docs/USER_GUIDE.md) and [installation](docs/INSTALL_INSTRUCTIONS.md)
 - [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md), [quality gates](docs/QUALITY_GATES.md) and [release signing](docs/RELEASE_SIGNING.md)
+- [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md) and [release record](docs/release/RELEASE_RECORD_1.0.0.md)
 
 ## License
 

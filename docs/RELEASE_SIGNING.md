@@ -17,4 +17,6 @@ The script prompts for the keystore path, alias and passwords without echoing th
 1. `apksigner verify --verbose --print-certs <apk>`: check that the certificate is the registered one.
 2. Smoke-test the signed release APK on a Supernote (not only the debug build).
 3. `shasum -a 256 <apk> > SHA256SUMS.txt`, then `shasum -a 256 -c SHA256SUMS.txt`.
-4. Create a draft GitHub release with the version tag, source commit, APK and checksum file, plus the device results and known limitations. Review it, then publish.
+4. Screenshots: `tools/supernote_screenshots.sh render` draws the tour in `docs/screens.txt` at A5X size; `tools/supernote_screenshots.sh device` captures it from the tablet over adb. Both write to `screenshots/release/`.
+5. Create a draft GitHub release with the version tag, source commit, APK, checksum file and screenshots, plus the device results and known limitations (start from `docs/release/RELEASE_NOTES_<version>.md`). Review it, then publish.
+6. Fill in the artifact table in `docs/release/RELEASE_RECORD_<version>.md`.

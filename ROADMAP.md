@@ -1,6 +1,12 @@
 # Roadmap — Vaachak for Supernote
 
-## v0.1 (this release)
+## 1.0.0 (this release)
+
+- Catalog: Project Gutenberg, Standard Ebooks, ManyBooks, Wikisource in eight languages, and your own OPDS catalogs with sign-in. HTTPS only, with bundled root certificates for Android 8.1.
+- Redesign: left rail, Home, shelves with filters, search and sort, e-ink reader controls, settings.
+- Release screenshot tooling (`tools/supernote_screenshots.sh`).
+
+## v0.1
 
 - Books: EPUB import, shelf, Readium reader, contents, font size, resume.
 - Comics: CBZ/CBR/image folders, LTR/RTL/vertical/continuous/webtoon, zoom, per-title settings.
@@ -14,9 +20,8 @@
 - Confirm whether the firmware `eink` refresh exists on the A5X. Tune refresh timing.
 - Measure comic page-turn speed on the PX30. If it's slow, switch CBZ to random-access reads on a private copy, and read the next page ahead.
 
-## Phase 2: library and sync
+## Next: sync
 
-- OPDS catalogs (Calibre content server, Calibre-Web), opt-in network access.
 - Reading-state sync with [Vaachak Sync Server](https://github.com/vaachak-platform/vaachak-sync-server).
 
 ## Later
