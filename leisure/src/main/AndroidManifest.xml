@@ -2,7 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- No INTERNET permission: this version is fully offline. Sync and catalogs come later. -->
+    <!-- INTERNET is only for OPDS catalogs the reader opens. HTTPS only: cleartext traffic is off below
+         and the catalog client refuses http:// and redirects away from HTTPS. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
             android:allowBackup="false"

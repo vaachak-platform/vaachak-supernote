@@ -121,6 +121,9 @@ dependencies {
     // RAR4/RAR5 CBR decoding. Source-available under the UnRAR license (not OSI-approved).
     implementation(libs.junrar)
 
+    // OPDS catalogs: HTTPS only, see catalog/CatalogClient.kt.
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
@@ -129,4 +132,6 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.mockk)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
 }

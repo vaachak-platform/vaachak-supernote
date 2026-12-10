@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
+import org.vaachak.supernote.leisure.catalog.CatalogScreen
 import org.vaachak.supernote.leisure.reader.EpubOpener
 import org.vaachak.supernote.leisure.reader.EpubReaderActivity
 import org.vaachak.supernote.leisure.reader.ReaderSession
@@ -78,6 +79,9 @@ class MainActivity : ComponentActivity() {
                                 )
                                 Section.COMICS -> ComicShelfScreen(
                                     vaultId = LOCAL_VAULT, isEink = isEink, onOpenComic = { openComicId = it }, modifier = content
+                                )
+                                Section.CATALOG -> CatalogScreen(
+                                    vaultId = LOCAL_VAULT, modifier = content, onShelfChanged = { shelfRefresh++ }
                                 )
                                 else -> SettingsScreen(settings, BuildConfig.VERSION_NAME, content, LOCAL_VAULT)
                             }

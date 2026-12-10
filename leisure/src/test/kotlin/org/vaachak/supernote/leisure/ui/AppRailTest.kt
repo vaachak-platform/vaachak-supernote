@@ -35,7 +35,7 @@ class AppRailTest {
             tick++
             compose.waitForIdle()
         }
-        compose.onNodeWithTag("rail:CATALOG").assertIsNotEnabled()
+        compose.onNodeWithTag("rail:SYNC").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(Section.entries.filter { it.available }, picked) }
     }
 

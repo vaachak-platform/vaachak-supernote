@@ -7,7 +7,7 @@ Make the Leisure app solid on the Supernote A5X (Android 8.1, PX30, 2 GB RAM). K
 ## Rules
 
 - `minSdk` stays 27. Lint `NewApi` is an error.
-- No `INTERNET` permission until the sync/catalog phase is approved.
+- `INTERNET` is used only by OPDS catalogs, HTTPS only. Do not add other network use without approval.
 - Shared Supernote code goes in `:core`. App screens go in the app module.
 - The comic engine mirrors Leisure Vaachak (`vaachak-mobile`). Keep it close to that.
 - Never copy AGPL code (for example inkread) into this MIT repository.

@@ -14,7 +14,7 @@ enum class Section(val label: String, val icon: ImageVector, val available: Bool
     HOME("Home", Icons.Outlined.Home),
     BOOKS("Books", Icons.AutoMirrored.Outlined.MenuBook),
     COMICS("Comics", Icons.Outlined.AutoStories),
-    CATALOG("Catalog", Icons.Outlined.Public, available = false),
+    CATALOG("Catalog", Icons.Outlined.Public),
     SYNC("Sync", Icons.Outlined.Sync, available = false),
     SETTINGS("Settings", Icons.Outlined.Settings)
 }
