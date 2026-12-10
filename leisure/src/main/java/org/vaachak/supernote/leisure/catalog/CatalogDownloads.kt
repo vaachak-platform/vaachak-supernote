@@ -1,6 +1,7 @@
 package org.vaachak.supernote.leisure.catalog
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.withContext
 import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.leisure.ui.books.BookShelfStore
@@ -46,7 +47,7 @@ class CatalogDownloads(
             } catch (e: IllegalStateException) {
                 throw IOException(e.message ?: "The download could not be added to the shelf.", e)
             } finally {
-                target.delete()
+                if (target.exists() && !target.delete()) Log.w(LOG_TAG, "Could not delete a finished download")
             }
         }
     }
@@ -57,6 +58,8 @@ class CatalogDownloads(
     }
 
     companion object {
+        private const val LOG_TAG = "CatalogDownloads"
+
         fun titleKey(title: String): String = title.trim().lowercase(Locale.ROOT)
     }
 }

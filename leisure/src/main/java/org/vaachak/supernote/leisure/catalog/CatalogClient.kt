@@ -50,7 +50,7 @@ class CatalogClient(
                 body.byteStream().use { input -> target.outputStream().use { copyLimited(input, it, MAX_BOOK_BYTES) } }
             }
         } catch (e: IOException) {
-            target.delete()
+            if (target.exists() && !target.delete()) e.addSuppressed(IOException("Could not delete the partial download."))
             throw e
         }
     }

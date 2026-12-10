@@ -51,16 +51,22 @@ internal fun bookScore(link: OpdsLink, format: DownloadFormat): Int {
     return score
 }
 
-internal fun navScore(rel: String): Int = when {
-    rel in setOf("subsection", "", "http://opds-spec.org/subsection") -> SECTION_SCORE
-    rel in setOf("collection", "http://opds-spec.org/group") -> GROUP_SCORE
-    rel == "start" -> 1
-    listOf("sort/", "featured", "recommended", "crawlable").any { rel.startsWith("http://opds-spec.org/$it") } -> GROUP_SCORE
-    rel == "related" || rel == "alternate" -> RELATED_SCORE
-    rel in setOf("self", "up", "search", "next", "previous", "prev", "first", "last") -> -1
-    listOf("thumbnail", "image", "cover").any { rel.contains(it) } -> -1
-    else -> 1
+/** How good a page link is as a row's "open" target. OPDS relations are compared without their `opds-spec.org/` prefix. */
+internal fun navScore(rel: String): Int {
+    val name = rel.substringAfter(OPDS_REL_PREFIX)
+    return when {
+        name == "subsection" || name.isEmpty() -> SECTION_SCORE
+        name == "collection" || name == "group" -> GROUP_SCORE
+        name == "start" -> 1
+        listOf("sort/", "featured", "recommended", "crawlable").any { name.startsWith(it) } -> GROUP_SCORE
+        name == "related" || name == "alternate" -> RELATED_SCORE
+        name in setOf("self", "up", "search", "next", "previous", "prev", "first", "last") -> -1
+        listOf("thumbnail", "image", "cover").any { name.contains(it) } -> -1
+        else -> 1
+    }
 }
+
+private const val OPDS_REL_PREFIX = "opds-spec.org/"
 
 /** [href] resolved against the page it came from; null when it cannot be made absolute. Search templates keep their `{...}`. */
 internal fun resolveHref(base: String, href: String): String? {
