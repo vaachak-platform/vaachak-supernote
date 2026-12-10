@@ -18,7 +18,7 @@ coroutines = "1.10.2"
 composeBom = "2026.02.01"
 material3 = "1.4.0"
 documentfile = "1.1.0"
-readium = "3.1.2"
+readium = "3.4.0"
 junrar = "8.1.2"
 
 junit = "4.13.2"
