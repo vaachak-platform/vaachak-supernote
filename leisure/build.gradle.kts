@@ -1,16 +1,40 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
 }
 
-// Release signing is local only: values come from ~/.gradle/gradle.properties or the
-// interactive release script, never from CI. See docs/RELEASE_SIGNING.md.
-val isReleaseTaskRequested = gradle.startParameter.taskNames.any { task ->
-    task.lowercase().let { "release" in it || "bundle" in it }
-}
-fun signingValue(name: String): String? =
-    System.getenv("ORG_GRADLE_PROJECT_$name") ?: providers.gradleProperty(name).orNull
+// Release signing is local only, the same scheme as TenSeven: the key never lives in this repository and
+// never in CI. Either a git-ignored keystore.properties at the repository root (storeFile, storePassword,
+// keyAlias, keyPassword) or the environment variables VAACHAK_KEYSTORE, VAACHAK_KEYSTORE_PASSWORD,
+// VAACHAK_KEY_ALIAS and VAACHAK_KEY_PASSWORD. With neither, the release build is left unsigned.
+// tools/build-release.sh sets them for one run. See docs/RELEASE_SIGNING.md.
+val keystoreProperties =
+    Properties().apply {
+        val file = rootProject.file("keystore.properties")
+        if (file.isFile) file.inputStream().use { load(it) }
+    }
+
+fun signingValue(property: String, variable: String): String? =
+    (keystoreProperties.getProperty(property) ?: System.getenv(variable))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "VAACHAK_KEYSTORE")
+val releaseStorePassword = signingValue("storePassword", "VAACHAK_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "VAACHAK_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "VAACHAK_KEY_PASSWORD") ?: releaseStorePassword
+val releaseSigned = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias).all { it != null }
+
+// The SHA-256 of the release certificate registered for org.vaachak.supernote.leisure in the Android
+// Developer Console. VAACHAK_CERT_SHA256 overrides it for one build.
+val registeredCertificateSha256: String? =
+    System.getenv("VAACHAK_CERT_SHA256")?.lowercase()?.replace(":", "")?.takeIf { it.isNotBlank() }
+        ?: rootProject.file("tools/registered-cert.sha256").takeIf { it.isFile }
+            ?.readLines()?.map { it.trim().lowercase().replace(":", "") }
+            ?.firstOrNull { it.matches(Regex("[0-9a-f]{64}")) }
 
 android {
     namespace = "org.vaachak.supernote.leisure"
@@ -20,22 +44,22 @@ android {
         applicationId = "org.vaachak.supernote.leisure"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = libs.versions.app.versionCode.get().toInt()
-        versionName = libs.versions.app.versionName.get()
+        // tools/build-release.sh passes the release version; plain builds use gradle/libs.versions.toml.
+        versionCode = (providers.gradleProperty("vaachak.versionCode").orNull ?: libs.versions.app.versionCode.get()).toInt()
+        versionName = providers.gradleProperty("vaachak.versionName").orNull ?: libs.versions.app.versionName.get()
     }
 
-    val releaseSigning = if (isReleaseTaskRequested) {
-        signingConfigs.create("release") {
-            val keystore = file(signingValue("VAACHAK_KEYSTORE_FILE") ?: "vaachak-key.jks")
-            if (!keystore.exists()) throw GradleException("Missing release keystore: ${keystore.absolutePath}")
-            storeFile = keystore
-            storeType = if (keystore.extension.lowercase() in setOf("p12", "pfx", "pkcs12")) "PKCS12" else "JKS"
-            storePassword = signingValue("VAACHAK_KEYSTORE_PASSWORD") ?: throw GradleException("Missing VAACHAK_KEYSTORE_PASSWORD")
-            keyAlias = signingValue("VAACHAK_KEY_ALIAS") ?: throw GradleException("Missing VAACHAK_KEY_ALIAS")
-            keyPassword = signingValue("VAACHAK_KEY_PASSWORD") ?: throw GradleException("Missing VAACHAK_KEY_PASSWORD")
+    signingConfigs {
+        if (releaseSigned) {
+            create("release") {
+                val keystore = rootProject.file(releaseStoreFile!!)
+                storeFile = keystore
+                storeType = if (keystore.extension.lowercase() in setOf("p12", "pfx", "pkcs12")) "PKCS12" else "JKS"
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
-    } else {
-        null
     }
 
     buildTypes {
@@ -49,7 +73,7 @@ android {
             isShrinkResources = true
             isDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (releaseSigning != null) signingConfig = releaseSigning
+            if (releaseSigned) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -138,4 +162,28 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.okhttp.tls)
+}
+
+// CI assembles unsigned builds. When a key is supplied, fail before packaging unless it is the registered one.
+if (releaseSigned) {
+    val verifyRegisteredReleaseKey by tasks.registering {
+        group = "verification"
+        description = "Verify the signing key matches the certificate registered in the Android Developer Console"
+        doLast {
+            val expected = checkNotNull(registeredCertificateSha256) {
+                "No registered certificate: put its SHA-256 in tools/registered-cert.sha256 or set VAACHAK_CERT_SHA256"
+            }
+            val file = rootProject.file(releaseStoreFile!!)
+            check(file.isFile) { "Signing keystore is missing: $file" }
+            val keystore = KeyStore.getInstance(file, releaseStorePassword!!.toCharArray())
+            val certificate = keystore.getCertificate(releaseKeyAlias!!) ?: error("Release key alias was not found: $releaseKeyAlias")
+            val actual = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(actual == expected) { "Wrong release signing certificate: expected the registered SHA-256 $expected; got $actual" }
+            println("Registered release certificate verified: $actual")
+        }
+    }
+    tasks.matching { it.name in setOf("packageRelease", "signReleaseBundle") }.configureEach {
+        dependsOn(verifyRegisteredReleaseKey)
+    }
 }

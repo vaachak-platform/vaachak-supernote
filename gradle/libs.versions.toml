@@ -4,7 +4,7 @@ android-minSdk = "27"
 android-compileSdk = "36"
 android-targetSdk = "36"
 
-app-versionCode = "2"
+app-versionCode = "10000"
 app-versionName = "1.0.0"
 
 kotlin = "2.3.10"

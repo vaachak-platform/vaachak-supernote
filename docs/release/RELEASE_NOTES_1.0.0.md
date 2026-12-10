@@ -2,7 +2,7 @@
 
 The first full release of Vaachak for Supernote, an offline-first reading app for Supernote e-ink tablets. It is built for the **A5X and A6X on Android 8.1** and also runs on newer Supernote models.
 
-APK: `VaachakSupernote-v1.0.0-release.apk` (application ID `org.vaachak.supernote.leisure`). It installs next to Leisure Vaachak and never replaces it.
+APK: `VaachakSupernote-1.0.0.apk` (application ID `org.vaachak.supernote.leisure`). It installs next to Leisure Vaachak and never replaces it.
 
 ## What's new since 0.1
 
@@ -31,7 +31,7 @@ APK: `VaachakSupernote-v1.0.0-release.apk` (application ID `org.vaachak.supernot
 ## Install
 Copy the APK to the Supernote and open it from the file manager, or use `adb install -r --no-streaming <apk>` where developer access is available. See [installation](../INSTALL_INSTRUCTIONS.md) and the [user guide](../USER_GUIDE.md).
 
-Verify the download with `SHA256SUMS.txt` from the release: `shasum -a 256 -c SHA256SUMS.txt`.
+Verify the download with `SHA256SUMS` from the release: `shasum -a 256 -c SHA256SUMS`.
 
 ## Known limitations
 - Sync is not in this release. It is planned next.
