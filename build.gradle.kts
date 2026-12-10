@@ -23,6 +23,22 @@ subprojects {
         baseline = rootProject.file("config/detekt/baseline.xml")
         source.setFrom("src/main/java", "src/main/kotlin", "src/test/java", "src/test/kotlin")
     }
+
+    // Robolectric normally downloads its Android runtime from Maven Central while tests run,
+    // which fails when CI runners are rate-limited. Resolve it through Gradle (cached, retried)
+    // and run Robolectric offline against that copy.
+    val robolectricRuntime = configurations.create("robolectricRuntime") { isTransitive = false }
+    dependencies.add(robolectricRuntime.name, libs.robolectric.android.all)
+    val robolectricDir = layout.buildDirectory.dir("robolectric-runtime")
+    val prepareRobolectric = tasks.register<Sync>("prepareRobolectricRuntime") {
+        from(robolectricRuntime)
+        into(robolectricDir)
+    }
+    tasks.withType<Test>().configureEach {
+        dependsOn(prepareRobolectric)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    }
 }
 
 sonar {

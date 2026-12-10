@@ -21,6 +21,8 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-major"
+      # Pinned to the runtime the current Robolectric expects; bumped by hand with robolectric.
+      - dependency-name: "org.robolectric:android-all-instrumented"
 
   - package-ecosystem: "github-actions"
     directory: "/"

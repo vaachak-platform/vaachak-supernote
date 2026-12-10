@@ -7,7 +7,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [27])
+@Config(sdk = [33])
 class BookShelfStoreTest {
     private val book = BookShelfStore.Book("abc", "Title", "Author", "abc.epub", "{\"href\":\"ch1.xhtml\"}", 0.5, 42L)
 
