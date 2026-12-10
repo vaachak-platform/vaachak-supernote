@@ -24,6 +24,7 @@ import org.vaachak.supernote.core.model.ReadingLanguages
 import org.vaachak.supernote.core.model.ReadingTypeface
 import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
+import org.vaachak.supernote.leisure.testing.ShelfSeed
 
 @RunWith(AndroidJUnit4::class)
 class SettingsScreenTest {
@@ -98,5 +99,23 @@ class SettingsScreenTest {
         assertEquals("1 book", plural(1, "book"))
         assertEquals("0 comics", plural(0, "comic"))
         assertEquals("3 books", plural(3, "book"))
+    }
+
+    @Test fun unusualRefreshValueAndStorageCountsAreShown() {
+        val settings = AppSettings(compose.activity)
+        settings.refreshInterval = 4
+        ShelfSeed.book(compose.activity, title = "Counted Book")
+        ShelfSeed.comic(compose.activity, "supernote-local", title = "Counted Comic")
+        try {
+            compose.setContent { EinkTheme { SettingsScreen(settings, versionName = "1") } }
+            compose.onNodeWithText("Every 4  ▾").assertIsDisplayed()
+            compose.onNodeWithText("1 book · 1 comic on this Supernote").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Books").performScrollTo().performClick()
+            compose.onNodeWithText("Sans").assertExists()
+            compose.onNodeWithText("Books").performScrollTo().performClick()
+            compose.onNodeWithText("Sans").assertDoesNotExist()
+        } finally {
+            ShelfSeed.clear(compose.activity)
+        }
     }
 }

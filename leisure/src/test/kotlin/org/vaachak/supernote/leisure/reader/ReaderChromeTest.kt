@@ -9,7 +9,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -186,5 +192,32 @@ class ReaderChromeTest {
         search = SearchState("whale", results = List(BookSearch.MAX_RESULTS) { locator("C", 0.1, "a", "whale", "b") }, searched = true)
         compose.onNodeWithText("First 50 matches").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("search:whale", "locator:Chapter One"), actions.calls) }
+    }
+
+    @Test fun backClosesThePanelThenTheControls() {
+        var panel by mutableStateOf(ReaderPanel.TEXT)
+        val actions = RecordingActions { panel = it }
+        compose.setContent { EinkTheme { ReaderChrome(state(panel), actions, actions) } }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { assertEquals(listOf("panel:NONE", "dismiss"), actions.calls) }
+    }
+
+    @Test fun tappingThePageDismissesAndTheSliderSeeks() {
+        val actions = RecordingActions()
+        compose.setContent { EinkTheme { ReaderChrome(state(ReaderPanel.NONE), actions, actions) } }
+        compose.onRoot().performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Position in book")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
+        compose.runOnIdle { assertEquals(listOf("dismiss", "seek"), actions.calls) }
+    }
+
+    @Test fun keyboardSearchActionRunsTheSearch() {
+        val actions = RecordingActions()
+        compose.setContent { EinkTheme { ReaderChrome(state(ReaderPanel.SEARCH), actions, actions) } }
+        compose.onNodeWithText("Find in this book").performTextInput("ink")
+        compose.onNodeWithText("Find in this book").performImeAction()
+        compose.runOnIdle { assertEquals(listOf("search:ink"), actions.calls) }
     }
 }

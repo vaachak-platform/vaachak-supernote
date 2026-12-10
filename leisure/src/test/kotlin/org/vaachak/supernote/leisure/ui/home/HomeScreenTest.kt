@@ -1,6 +1,9 @@
 package org.vaachak.supernote.leisure.ui.home
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -82,6 +85,18 @@ class HomeScreenTest {
         compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
         compose.onNodeWithText("Continue").performClick()
         compose.runOnIdle { assertEquals(listOf("comic:${comic.id}"), calls) }
+    }
+
+    @Test fun aNewRefreshKeyReloadsTheShelves() {
+        var key by mutableIntStateOf(0)
+        compose.setContent {
+            EinkTheme { HomeScreen(VAULT, key, onOpenBook = {}, onOpenComic = {}, onGo = {}, onSearch = {}) }
+        }
+        compose.onNodeWithText("Your library is empty").assertIsDisplayed()
+        ShelfSeed.book(context, title = "Late Book")
+        key++
+        compose.onNodeWithContentDescription("Open Late Book").assertIsDisplayed()
+        compose.onNodeWithText("Recent comics").assertDoesNotExist()
     }
 
     private companion object {

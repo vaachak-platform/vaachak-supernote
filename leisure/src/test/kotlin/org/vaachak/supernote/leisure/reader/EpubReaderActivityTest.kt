@@ -81,6 +81,7 @@ class EpubReaderActivityTest {
             compose.onNodeWithContentDescription("Larger text").performClick()
             compose.onNodeWithContentDescription("Smaller text").performClick()
             compose.onNodeWithContentDescription("Larger text").performClick()
+            compose.onNodeWithText("Book’s own").performClick()
             compose.onNodeWithText("Sans").performClick()
             compose.onNodeWithText("Relaxed").performClick()
             compose.onNodeWithText("Wide").performClick()
@@ -104,6 +105,8 @@ class EpubReaderActivityTest {
             compose.runOnIdle { assertTrue(BookmarkStore(context).list(book.id).isEmpty()) }
 
             compose.onNodeWithContentDescription("Search in book").performClick()
+            compose.onNodeWithContentDescription("Run search").performClick() // Blank: nothing to search.
+            compose.onNodeWithText("Searching…").assertDoesNotExist()
             compose.onNodeWithText("Find in this book").performTextInput("Synthetic")
             compose.onNodeWithContentDescription("Run search").performClick()
             compose.waitUntil(10_000) {
