@@ -17,6 +17,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.testing.CatalogServer
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.ATOM
@@ -46,11 +48,17 @@ class CatalogScreenTest {
     private var shelfChanges = 0
 
     @Before fun setUp() {
+        // The compose test runs effects on a test dispatcher that does not move back to the main
+        // thread after withContext, so loads on Dispatchers.IO could resume the Recomposer there.
+        // On a device the screen's scope is the UI dispatcher. Running loads inline keeps every
+        // state change on the test's main thread.
+        AppCoroutineConfig.ioOverride = Dispatchers.Unconfined
         server = CatalogServer()
         store = CatalogStore(compose.activity, FakeSecretBox())
     }
 
     @After fun tearDown() {
+        AppCoroutineConfig.ioOverride = null
         server.close()
         ShelfSeed.clear(compose.activity, vault)
     }
