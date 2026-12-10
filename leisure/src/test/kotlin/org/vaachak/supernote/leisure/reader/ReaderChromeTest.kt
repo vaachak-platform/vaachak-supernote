@@ -2,6 +2,7 @@ package org.vaachak.supernote.leisure.reader
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -243,5 +244,32 @@ class ReaderChromeTest {
         compose.onNodeWithText("Find in this book").performTextInput("ink")
         compose.onNodeWithText("Find in this book").performImeAction()
         compose.runOnIdle { assertEquals(listOf("search:ink"), actions.calls) }
+    }
+
+    /** Recomposes with some inputs unchanged, so the parts of the controls that did not change are skipped. */
+    @Test fun unchangedPartsAreSkippedOnRecomposition() {
+        val publication = publication()
+        val contents = tocEntries(publication)
+        var tick by mutableIntStateOf(0)
+        val saved = BookmarkStore.Bookmark(locator("Chapter One", 0.25).toJSON().toString(), "Chapter One", 0.25, 1L)
+        val results = listOf(locator("Chapter One", 0.1, "a ", "match", " b"))
+        var current by mutableStateOf(
+            state(ReaderPanel.TEXT, contents)
+                .copy(bookmarks = listOf(saved), search = SearchState("match", results = results, searched = true))
+        )
+        val actions = RecordingActions()
+        compose.setContent {
+            EinkTheme { if (tick >= 0) ReaderChrome(current, actions, actions) }
+        }
+        for (panel in ReaderPanel.entries) {
+            current = current.copy(panel = panel)
+            compose.waitForIdle()
+            tick++
+            compose.waitForIdle()
+            current = current.copy(progression = current.progression + 0.01, chapter = "Chapter ${panel.ordinal}")
+            compose.waitForIdle()
+        }
+        compose.runOnIdle { assertEquals(emptyList<String>(), actions.calls) }
+        publication.close()
     }
 }

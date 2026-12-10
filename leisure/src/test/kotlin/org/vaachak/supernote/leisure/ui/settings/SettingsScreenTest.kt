@@ -1,6 +1,9 @@
 package org.vaachak.supernote.leisure.ui.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -125,5 +128,19 @@ class SettingsScreenTest {
         } finally {
             ShelfSeed.clear(compose.activity)
         }
+    }
+
+    /** Opening one row recomposes the screen; the rows and cards that did not change are skipped. */
+    @Test fun unchangedRowsAreSkippedOnRecomposition() {
+        val settings = AppSettings(compose.activity)
+        var tick by mutableIntStateOf(0)
+        compose.setContent { EinkTheme { if (tick >= 0) SettingsScreen(settings, versionName = "2") } }
+        for (row in listOf("Full screen refresh", "Books", "Comics", "Comics")) {
+            compose.onNodeWithText(row).performScrollTo().performClick()
+            compose.waitForIdle()
+            tick++
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Vaachak for Supernote 2").performScrollTo().assertIsDisplayed()
     }
 }

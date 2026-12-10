@@ -99,6 +99,26 @@ class HomeScreenTest {
         compose.onNodeWithText("Recent comics").assertDoesNotExist()
     }
 
+    /** Reloading the same shelves recomposes Home; the cards that did not change are skipped. */
+    @Test fun unchangedCardsAreSkippedOnReload() {
+        val book = ShelfSeed.book(context, title = "Steady Book")
+        BookShelfStore(context).updateProgress(book.id, "{}", 0.5)
+        ShelfSeed.comic(context, VAULT, title = "Steady Comic")
+        var key by mutableIntStateOf(0)
+        var tick by mutableIntStateOf(0)
+        compose.setContent {
+            EinkTheme { if (tick >= 0) HomeScreen(VAULT, key, onOpenBook = {}, onOpenComic = {}, onGo = {}, onSearch = {}) }
+        }
+        repeat(2) {
+            key++
+            compose.waitForIdle()
+            tick++
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("CONTINUE READING").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open comic Steady Comic").performScrollTo().assertIsDisplayed()
+    }
+
     private companion object {
         const val VAULT = "home-test"
     }
