@@ -26,7 +26,7 @@ To be filled in from the local signed build.
 | Version | `1.0.0` / code `2` |
 | APK | `VaachakSupernote-v1.0.0-release.apk` (_size pending_) |
 | APK SHA-256 | _pending_ |
-| Registered certificate SHA-256 | _pending_ (`apksigner verify --verbose --print-certs`) |
+| Registered certificate SHA-256 | _pending_ (`apksigner verify --verbose --print-certs`); the app's own key, alias `vaachak-supernote` |
 
 ## Release steps
 

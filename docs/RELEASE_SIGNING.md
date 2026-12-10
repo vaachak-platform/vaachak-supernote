@@ -10,7 +10,7 @@ From a clean, reviewed commit with green CI and the intended `app-versionName` /
 bash tools/release/build-interactive-release.sh
 ```
 
-The script prompts for the keystore path, alias and passwords without echoing them. It passes them to Gradle only as child-process environment variables (`ORG_GRADLE_PROJECT_VAACHAK_*`), then prints the APK paths and SHA-256 checksums. You can reuse the platform's existing Vaachak signing key. This app has its own application ID (`org.vaachak.supernote.leisure`), so it never updates or replaces Leisure Vaachak.
+The script prompts for the keystore path, alias and passwords without echoing them. It passes them to Gradle only as child-process environment variables (`ORG_GRADLE_PROJECT_VAACHAK_*`), then prints the APK paths and SHA-256 checksums. This app has its own release key, `~/.config/vaachak/signing/vaachak-supernote-release.p12` with alias `vaachak-supernote` (the script's defaults), separate from Leisure's. Its SHA-256 certificate fingerprint is registered for `org.vaachak.supernote.leisure` in the Android Developer Console. Every future release must use this same key, so keep the password in a password manager and an offline backup of the file. The app has its own application ID, so it never updates or replaces Leisure Vaachak.
 
 ## Verify and publish
 

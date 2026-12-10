@@ -17,9 +17,14 @@ if ! grep -q 'VAACHAK_KEYSTORE_FILE' "$repo_root/leisure/build.gradle.kts"; then
   exit 1
 fi
 
-DEFAULT_KEYSTORE="$HOME/.config/vaachak/signing/vaachak-release.p12"
+# Vaachak for Supernote has its own release key (created December 2026), separate from Leisure's.
+DEFAULT_KEYSTORE="$HOME/.config/vaachak/signing/vaachak-supernote-release.p12"
+DEFAULT_ALIAS="vaachak-supernote"
+# Drop spaces pasted around an answer (path names with inner spaces are kept).
+trim() { local v="$1"; v="${v#"${v%%[![:space:]]*}"}"; printf '%s' "${v%"${v##*[![:space:]]}"}"; }
 printf 'Keystore path [%s]: ' "$DEFAULT_KEYSTORE"
 IFS= read -r key_path
+key_path="$(trim "$key_path")"
 key_path="${key_path:-$DEFAULT_KEYSTORE}"
 # Resolve optional tilde form, without eval.
 case "$key_path" in
@@ -33,9 +38,10 @@ fi
 # Canonical path permits spaces and relative paths entered by users.
 key_parent="$(cd "$(dirname "$key_path")" && pwd -P)"
 key_path="$key_parent/$(basename "$key_path")"
-printf 'Key alias [vaachak-release]: '
+printf 'Key alias [%s]: ' "$DEFAULT_ALIAS"
 IFS= read -r key_alias
-key_alias="${key_alias:-vaachak-release}"
+key_alias="$(trim "$key_alias")"
+key_alias="${key_alias:-$DEFAULT_ALIAS}"
 if [[ -z "$key_alias" ]]; then
   echo 'ERROR: key alias cannot be empty.' >&2
   exit 1
