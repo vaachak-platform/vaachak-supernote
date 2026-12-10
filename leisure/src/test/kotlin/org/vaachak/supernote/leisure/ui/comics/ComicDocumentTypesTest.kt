@@ -7,10 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComicDocumentTypesTest {
-    @Test fun pickerRequestsOnlyArchiveMimeTypes() {
+    @Test fun pickerRequestsArchiveTypesAndUntypedFilesButNotEverything() {
         val allowed = ComicDocumentTypes.pickerMimeTypes.toList()
         assertFalse(allowed.contains("*/*"))
-        assertFalse(allowed.contains("application/octet-stream"))
+        assertFalse(allowed.any { it.startsWith("image/") || it.startsWith("text/") })
+        // Android 8.1 file providers report .cbz/.cbr as octet-stream.
+        assertTrue(allowed.contains("application/octet-stream"))
         assertTrue(allowed.contains("application/x-cbr"))
         assertTrue(allowed.contains("application/x-cbz"))
     }

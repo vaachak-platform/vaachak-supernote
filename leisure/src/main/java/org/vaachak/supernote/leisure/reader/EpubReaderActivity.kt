@@ -27,6 +27,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.Spread
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -163,7 +164,9 @@ class EpubReaderActivity : AppCompatActivity() {
         fontSize = fontScale,
         publisherStyles = publisherStyles,
         theme = Theme.LIGHT,
-        scroll = false
+        scroll = false,
+        // The A5X/A6X screens are wide enough in dp that Readium would show two columns; one reads better.
+        spread = Spread.NEVER
     )
 
     private fun applyPreferences() {

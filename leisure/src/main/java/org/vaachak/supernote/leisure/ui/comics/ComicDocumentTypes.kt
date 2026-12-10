@@ -10,7 +10,11 @@ object ComicDocumentTypes {
         "application/vnd.comicbook+zip", "application/x-cbz",
         "application/vnd.comicbook-rar", "application/x-cbr",
         "application/vnd.rar", "application/x-rar", "application/x-rar-compressed",
-        "application/zip"
+        "application/zip",
+        // Android 8.1 (Supernote A5X/A6X) has no MIME type for .cbz/.cbr, so its file providers report them
+        // as octet-stream; without this the comics are greyed out in the picker. The importer still
+        // requires a .cbz/.cbr name and a real ZIP or RAR signature.
+        "application/octet-stream"
     )
 
     fun isComicName(filename: String): Boolean = when (filename.substringAfterLast('.', "")
