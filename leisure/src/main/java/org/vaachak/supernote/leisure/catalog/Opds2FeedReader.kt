@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal object Opds2FeedReader {
 
     fun read(bytes: ByteArray, baseUrl: String): CatalogFeed {
-        val root = JSONObject(bytes.toString(Charsets.UTF_8).trimStart('﻿'))
+        val root = JSONObject(bytes.toString(Charsets.UTF_8).trimStart('\uFEFF'))
         val feed = FeedBuilder()
         feed.title = root.optJSONObject("metadata")?.optString("title").orEmpty()
         links(root.optJSONArray("links"), baseUrl).forEach(feed::consider)

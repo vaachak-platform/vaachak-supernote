@@ -10,7 +10,7 @@ import java.net.URLEncoder
 object CatalogPageReader {
 
     fun read(bytes: ByteArray, contentType: String, baseUrl: String): CatalogFeed {
-        val start = bytes.toString(Charsets.UTF_8).trimStart('﻿', ' ', '\n', '\r', '\t').take(HEAD)
+        val start = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(HEAD)
         val lower = start.lowercase()
         if (lower.startsWith("<!doctype html") || lower.startsWith("<html") || contentType.contains("text/html")) {
             throw IOException("The address returned a web page, not a catalog. It may need you to sign in.")

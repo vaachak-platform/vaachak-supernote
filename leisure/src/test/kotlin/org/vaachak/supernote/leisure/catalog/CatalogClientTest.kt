@@ -85,7 +85,7 @@ class CatalogClientTest {
     @Test fun downloadsSaveTheFileAndCleanUpFailures() = runBlocking {
         val bytes = ByteArray(5000) { it.toByte() }
         server.file("/b.epub", bytes)
-        val target = File.createTempFile("dl", ".epub")
+        val target = File.createTempFile("download", ".epub")
         server.client().download(catalog(), server.url("/b.epub"), target)
         assertArrayEquals(bytes, target.readBytes())
         val failed = runCatching { server.client().download(catalog(), server.url("/gone.epub"), target) }.exceptionOrNull()

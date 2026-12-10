@@ -89,7 +89,7 @@ class CatalogPageReaderTest {
     }
 
     @Test fun xhtmlTitlesAndBomAndLoneEntriesRead() {
-        val xml = "﻿<?xml version=\"1.0\"?><entry xmlns=\"http://www.w3.org/2005/Atom\"><title type=\"xhtml\">" +
+        val xml = "\uFEFF<?xml version=\"1.0\"?><entry xmlns=\"http://www.w3.org/2005/Atom\"><title type=\"xhtml\">" +
             "<div xmlns=\"http://www.w3.org/1999/xhtml\">The <b>Bold</b> Book</div></title>" +
             "<link rel=\"http://opds-spec.org/acquisition\" href=\"/b.epub\" type=\"application/epub+zip\"/></entry>"
         val page = atom(xml)
