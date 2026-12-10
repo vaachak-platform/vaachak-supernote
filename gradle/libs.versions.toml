@@ -30,7 +30,7 @@ robolectric = "4.16.1"
 # The Android 13 runtime Robolectric 4.16 loads (PREINSTRUMENTED_VERSION 7). Change it together with robolectric.
 robolectricAndroidAll = "13-robolectric-9030017-i7"
 coroutinesTest = "1.10.2"
-mockk = "1.14.9"
+mockk = "1.14.13"
 
 [libraries]
 android-desugar = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
