@@ -59,4 +59,4 @@ Requires JDK 21 and the Android SDK.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). CBR support uses junrar, which carries the UnRAR licence.
+MIT. See [LICENSE](LICENSE). CBR support uses junrar, which carries the UnRAR licence. Catalog downloads use OkHttp (Apache 2.0). `leisure/src/main/res/raw/catalog_roots.pem` is Mozilla's CA certificate list as packaged by [certifi](https://github.com/certifi/python-certifi) 2026.11.20 (MPL 2.0, unmodified apart from comment lines removed).

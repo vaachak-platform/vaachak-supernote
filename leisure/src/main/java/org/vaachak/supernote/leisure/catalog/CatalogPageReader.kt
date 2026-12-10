@@ -52,5 +52,17 @@ object CatalogPageReader {
             .replace(Regex("\\{[^}]*}"), "")
     }
 
+    /**
+     * The address in an HTML `<meta http-equiv="refresh" content="0; url=...">` tag, as Vaachak OS
+     * reads it on the X4. Standard Ebooks starts a feed download this way from its thank-you page.
+     */
+    fun metaRefreshUrl(html: String): String? {
+        val tag = META_TAG.findAll(html).firstOrNull { it.value.contains("refresh", ignoreCase = true) } ?: return null
+        val url = REFRESH_URL.find(tag.value)?.groupValues?.get(1)?.trim().orEmpty()
+        return url.takeIf { it.isNotEmpty() }?.replace("&amp;", "&")?.replace("&#38;", "&")
+    }
+
+    private val META_TAG = Regex("<meta\\b[^>]*http-equiv[^>]*>", RegexOption.IGNORE_CASE)
+    private val REFRESH_URL = Regex("url\\s*=\\s*['\"]?([^'\">\\s]+)", RegexOption.IGNORE_CASE)
     private const val HEAD = 256
 }

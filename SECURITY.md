@@ -6,10 +6,11 @@ The app has no accounts, analytics or crash reporting. It requests the `INTERNET
 
 ## Catalogs (network)
 
-- HTTPS only. `http://` addresses are refused, cleartext traffic is disabled in the manifest, and a network interceptor rejects any redirect that leaves HTTPS. TLS uses the platform trust store; user-installed certificates are not trusted on Android 7+.
+- HTTPS only. Certificates are checked against the Android root store plus Mozilla's current root list bundled in the app, because Android 8.1's 2017 store lacks roots that catalogs now use (Project Gutenberg chains to SSL.com TLS RSA Root CA 2022). To update the list, replace `res/raw/catalog_roots.pem` with the PEM blocks of a newer certifi `cacert.pem`. `http://` addresses are refused, cleartext traffic is disabled in the manifest, and a network interceptor rejects any redirect that leaves HTTPS. TLS uses the platform trust store; user-installed certificates are not trusted on Android 7+.
 - A catalog's user name and password are sent (HTTP Basic) only to that catalog's own scheme, host and port, never to download mirrors or other sites a page links to. User names and passwords inside an address are refused.
 - Passwords are encrypted with an AES-GCM key held in the Android Keystore (`vaachak_catalog_logins`) and stored in app-private preferences. Built-in catalogs need no sign-in.
 - That key does not require user authentication (SonarCloud `kotlin:S6288`). The owner accepted this residual risk for catalog passwords on December 10, 2026. Most Supernotes have no screen lock, so an authentication-bound key would make private catalogs unusable. As a result, anyone who can run code as this app, or who has a compromised OS, could use the key. Built-in catalogs store no password. Use a catalog-specific password, not a shared one.
+- A download that returns a web page is only followed when the page has a meta refresh (Standard Ebooks' "your download has started" page), at most twice, and only over HTTPS. A catalog's sign-in still goes only to its own origin.
 - Responses are untrusted. Catalog pages are limited to 8 MB and 100 rows; XML nesting is limited and DTDs are not processed. Downloads are limited to 1 GB, written to the app cache, and then imported through the same checks as a file the reader picks (EPUB signature and SHA-256 for books; archive limits for comics). The cache copy is deleted afterwards.
 - The app sends the user agent `Vaachak-Supernote/1.0 (Android e-reader)` and nothing that identifies the reader.
 

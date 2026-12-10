@@ -106,6 +106,30 @@ class CatalogClientTest {
         assertThrows(IOException::class.java) { CatalogClient.copyLimited(ByteArrayInputStream(ByteArray(11)), out, 10) }
     }
 
+    @Test fun downloadPagesWithAMetaRefreshAreFollowed() = runBlocking {
+        val bytes = ByteArray(3000) { (it % 7).toByte() }
+        server.respond("/thanks.epub", MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+            """<html><head><meta http-equiv="refresh" content="0; url=/real.epub?download-token=abc&amp;x=1"/></head></html>"""))
+        server.file("/real.epub?download-token=abc&x=1", bytes)
+        val target = File.createTempFile("download", ".epub")
+        server.client().download(catalog(), server.url("/thanks.epub"), target)
+        assertArrayEquals(bytes, target.readBytes())
+        server.server.takeRequest()
+        assertTrue(server.server.takeRequest().getHeader("Accept")!!.startsWith("application/epub+zip"))
+    }
+
+    @Test fun webPagesInsteadOfBooksAreRefused() = runBlocking {
+        server.respond("/login.epub", MockResponse().setHeader("Content-Type", "text/html").setBody("<html>Please sign in</html>"))
+        server.respond("/loop.epub", MockResponse().setHeader("Content-Type", "text/html")
+            .setBody("""<meta http-equiv="refresh" content="0; url=/loop.epub">"""))
+        val target = File.createTempFile("download", ".epub")
+        val login = runCatching { server.client().download(catalog(), server.url("/login.epub"), target) }.exceptionOrNull()
+        assertTrue(login!!.message!!.contains("sign in"))
+        val loop = runCatching { server.client().download(catalog(), server.url("/loop.epub"), target) }.exceptionOrNull()
+        assertTrue(loop!!.message!!.contains("web pages"))
+        assertFalse(target.exists())
+    }
+
     private companion object {
         /** Test account name only; the catalogs here are a local test server. */
         const val READER = "reader"

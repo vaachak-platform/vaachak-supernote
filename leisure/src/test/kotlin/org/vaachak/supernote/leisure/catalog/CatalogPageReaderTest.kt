@@ -180,4 +180,16 @@ class CatalogPageReaderTest {
         assertNull(DownloadFormat.of("application/pdf"))
         assertFalse(CatalogEntry("x", downloadHref = "/a").isBook)
     }
+
+    @Test fun metaRefreshPagesGiveTheRealDownload() {
+        val page = """<html><head><meta charset="utf-8"/>
+            <META HTTP-EQUIV="Refresh" CONTENT="0; URL=/ebooks/a/b/downloads/a_b.epub?download-token=x1&amp;y=2" />
+            </head><body>Your Download Has Started!</body></html>"""
+        assertEquals("/ebooks/a/b/downloads/a_b.epub?download-token=x1&y=2", CatalogPageReader.metaRefreshUrl(page))
+        val quoted = "<meta http-equiv='refresh' content='5;url=https://x.org/f.epub'>"
+        assertEquals("https://x.org/f.epub", CatalogPageReader.metaRefreshUrl(quoted))
+        assertNull(CatalogPageReader.metaRefreshUrl("<meta http-equiv=\"content-type\" content=\"text/html\">"))
+        assertNull(CatalogPageReader.metaRefreshUrl("<meta http-equiv=\"refresh\" content=\"30\">"))
+        assertNull(CatalogPageReader.metaRefreshUrl("<p>No meta here</p>"))
+    }
 }

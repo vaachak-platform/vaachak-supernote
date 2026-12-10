@@ -40,29 +40,52 @@ class CatalogClient(
         }
     }
 
-    /** Saves the file at [url] to [target]. A partial file is deleted when anything fails. */
+    /**
+     * Saves the file at [url] to [target]. A partial file is deleted when anything fails.
+     * Some catalogs (Standard Ebooks) answer with a "your download has started" page whose
+     * meta refresh holds the real file address; that address is followed, as a browser would,
+     * at most [MAX_PAGE_HOPS] times.
+     */
     suspend fun download(catalog: Catalog, url: String, target: File) = withContext(AppCoroutineConfig.io) {
         try {
-            call(catalog, url).use { response ->
-                val declared = response.body?.contentLength() ?: -1L
-                if (declared > MAX_BOOK_BYTES) throw IOException("This book is too large to download (over 1 GB).")
-                val body = response.body ?: throw IOException("The catalog sent an empty file.")
-                body.byteStream().use { input -> target.outputStream().use { copyLimited(input, it, MAX_BOOK_BYTES) } }
+            var current = url
+            repeat(MAX_PAGE_HOPS + 1) {
+                current = call(catalog, current, ACCEPT_BOOK).use { save(it, target) } ?: return@withContext
             }
+            throw IOException("The catalog kept sending web pages instead of the book.")
         } catch (e: IOException) {
             if (target.exists() && !target.delete()) e.addSuppressed(IOException("Could not delete the partial download."))
             throw e
         }
     }
 
-    private fun call(catalog: Catalog, url: String): Response {
+    /** Writes the book to [target], or returns the address a download page moves on to. */
+    private fun save(response: Response, target: File): String? {
+        val body = response.body ?: ioError("The catalog sent an empty file.")
+        if (body.contentLength() > MAX_BOOK_BYTES) ioError("This book is too large to download (over 1 GB).")
+        if (body.contentType()?.subtype?.contains("html") == true) {
+            val source = body.source()
+            source.request(SNIFF_BYTES)
+            val page = source.buffer.readUtf8(minOf(source.buffer.size, SNIFF_BYTES))
+            val next = CatalogPageReader.metaRefreshUrl(page)?.let { resolveHref(response.request.url.toString(), it) }
+            return next ?: ioError("The catalog sent a web page instead of the book. It may need you to sign in.")
+        }
+        body.byteStream().use { input -> target.outputStream().use { copyLimited(input, it, MAX_BOOK_BYTES) } }
+        return null
+    }
+
+    private fun call(catalog: Catalog, url: String, accept: String = ACCEPT_FEED): Response {
         val secure = CatalogUrls.normalize(url)
-        val request = Request.Builder().url(secure)
+        val request = Request.Builder().url(secure).header("Accept", accept)
         val signIn = login(catalog)
         if (signIn != null && CatalogUrls.sameOrigin(catalog.url, secure)) {
             request.header("Authorization", Credentials.basic(signIn.username, signIn.password, Charsets.UTF_8))
         }
-        val response = http.newCall(request.build()).execute()
+        val response = try {
+            http.newCall(request.build()).execute()
+        } catch (e: javax.net.ssl.SSLException) {
+            throw IOException("Could not make a secure connection to this catalog. Its certificate is not trusted on this device.", e)
+        }
         if (!response.isSuccessful) {
             val code = response.code
             response.close()
@@ -94,6 +117,15 @@ class CatalogClient(
         private const val CONNECT_SECONDS = 20L
         private const val READ_SECONDS = 60L
         const val USER_AGENT = "Vaachak-Supernote/1.0 (Android e-reader)"
+        private const val MAX_PAGE_HOPS = 2
+        private const val SNIFF_BYTES = 16L * 1024
+        private const val ACCEPT_FEED =
+            "application/atom+xml;profile=opds-catalog, application/opds+json;q=0.9, " +
+                "application/atom+xml;q=0.8, application/xml;q=0.5, */*;q=0.1"
+        private const val ACCEPT_BOOK =
+            "application/epub+zip, application/vnd.comicbook+zip, application/vnd.comicbook-rar, */*;q=0.1"
+
+        private fun ioError(message: String): Nothing = throw IOException(message)
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
