@@ -1,0 +1,35 @@
+# Builds on detekt's default rules. Only Jetpack Compose conventions are relaxed here;
+# anything else that fails goes in the baseline with a reason, or gets fixed.
+build:
+  maxIssues: 0
+
+style:
+  MaxLineLength:
+    maxLineLength: 140
+    excludeCommentStatements: true
+  MagicNumber:
+    excludes: ['**/test/**', '**/androidTest/**']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreNamedArgument: true
+    # Compose layout values (dp, sp, weights, alpha) are design tokens, not magic numbers.
+    ignoreAnnotated: ['Composable', 'Preview']
+  ReturnCount:
+    max: 3
+    excludeGuardClauses: true
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    mustBeFirst: true
+
+complexity:
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+  CyclomaticComplexMethod:
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    ignoreAnnotatedFunctions: ['Composable', 'Preview']

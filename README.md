@@ -1,9 +1,60 @@
 # Vaachak for Supernote (वाचक)
 
-Offline-first Vaachak reading apps for Supernote e-ink tablets (A5X / A6X on Android 8.1, and newer models).
+[![Android CI](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/android.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/android.yml)
+[![Lint & Static Analysis](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/lint.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/lint.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=vaachak-platform_vaachak-supernote&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=vaachak-platform_vaachak-supernote)
+[![CodeQL Security Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml)
+[![OWASP MobSF Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml)
+[![Releases](https://img.shields.io/github/v/release/vaachak-platform/vaachak-supernote?label=Releases)](https://github.com/vaachak-platform/vaachak-supernote/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: Android 8.1+](https://img.shields.io/badge/Platform-Android_8.1+-green.svg)](docs/INSTALL_INSTRUCTIONS.md)
+[![Device: Supernote](https://img.shields.io/badge/Device-Supernote_A5X_·_A6X_·_Nomad_·_Manta-black.svg)](ARCHITECTURE.md)
+[![Target: E-Ink](https://img.shields.io/badge/Optimized_for-E--Ink-black.svg)](ARCHITECTURE.md)
+
+Offline-first Vaachak reading apps for Supernote e-ink tablets. Built for the **A5X / A6X on Android 8.1 (API 27)**, and works on newer Supernote models too.
 
 Part of the [Vaachak Platform](https://github.com/vaachak-platform), alongside [Leisure Vaachak](https://github.com/vaachak-platform/vaachak-mobile) for Android 11+, [Vaachak Study](https://github.com/vaachak-platform/vaachak-study) and [Vaachak OS](https://github.com/vaachak-platform/vaachak-os).
 
+## What's in v0.1
+
+| Area | Features |
+| --- | --- |
+| Books | EPUB import (copied into app storage), cover shelf, reading progress, table of contents, font size, book or Vaachak styling |
+| Comics | CBZ / CBR and image-folder import; left-to-right, manga right-to-left, vertical pager, continuous and webtoon layouts; zoom; per-title view settings |
+| E-ink | Pure black-on-white UI, no page-turn animation, optional black flash every N page turns to clear ghosting |
+| Privacy | Fully offline. The app does not request the INTERNET permission |
+
+Not in this version: sync, OPDS catalogs (next phase), audio and AI (not planned for Supernote).
+
+## Layout
+
+- `:core` – shared Supernote pieces: e-ink detection, refresh policy, theme, settings.
+- `:leisure` – the reading app (`org.vaachak.supernote.leisure`).
+- A future `:study` app will reuse `:core`.
+
+The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to it so fixes can move between the two.
+
+## Install on a Supernote
+
+See [installation](docs/INSTALL_INSTRUCTIONS.md). Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
+
+## Build
+
+Requires JDK 21 and the Android SDK.
+
+```bash
+./gradlew :leisure:assembleDebug   # leisure/build/outputs/apk/debug/
+./gradlew testDebugUnitTest
+```
+
+`minSdk` is 27 and lint treats `NewApi` as an error, so nothing newer than Android 8.1 can be called without a version check. Also run `./gradlew detekt` and `./gradlew :core:lintDebug :leisure:lintDebug` before pushing; see [contributing](CONTRIBUTING.md).
+
+## Documentation
+
+- [User guide](docs/USER_GUIDE.md) and [installation](docs/INSTALL_INSTRUCTIONS.md)
+- [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
+- [Contributing](CONTRIBUTING.md), [quality gates](docs/QUALITY_GATES.md) and [release signing](docs/RELEASE_SIGNING.md)
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). CBR support uses junrar, which carries the UnRAR licence.

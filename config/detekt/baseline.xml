@@ -1,0 +1,57 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ComicShelfScreen.kt$width &lt;= 0 || height &lt;= 0 || width &gt; 20_000 || height &gt; 20_000</ID>
+    <ID>ComplexCondition:ComicShelfStore.kt$ComicShelfStore$file != null &amp;&amp; file.canonicalFile.parentFile == ownedDirectory(vaultId).canonicalFile &amp;&amp; file.exists() &amp;&amp; !file.delete()</ID>
+    <ID>ComplexCondition:SafeCbrArchive.kt$SafeCbrArchive$!file.isFile || file.length() &lt;= 0L || file.length() &gt; SafeCbzArchive.MAX_ARCHIVE_BYTES || !isRarFile(file)</ID>
+    <ID>ComplexCondition:SafeCbrArchive.kt$SafeCbrArchive.Inspection$declared &gt; RATIO_FLOOR_BYTES &amp;&amp; packed &gt;= 0L &amp;&amp; (packed == 0L || declared / packed &gt; MAX_RATIO)</ID>
+    <ID>ComplexCondition:SafeCbzArchive.kt$SafeCbzArchive$name.isEmpty() || name.length &gt; 512 || name.startsWith('/') || name.contains("//") || name.any { it == '\u0000' || it == '\\' || it.code &lt; 32 || it == ':' } || name.split('/').any { it == "." || it == ".." || it.isEmpty() &amp;&amp; name.last() != '/' } || name.count { it == '/' } &gt; 24</ID>
+    <ID>ComplexCondition:SafeCbzArchive.kt$SafeCbzArchive.Inspection$bytes &gt; 1024L * 1024L &amp;&amp; compressed &gt;= 0L &amp;&amp; (compressed == 0L || bytes / compressed &gt; 500L)</ID>
+    <ID>CyclomaticComplexMethod:ComicFolderArchive.kt$ComicFolderArchive$fun write(tree: DocumentFile, resolver: ContentResolver, target: File)</ID>
+    <ID>CyclomaticComplexMethod:ComicFolderRecoveryTest.kt$FolderFixtureProvider$override fun query(uri: Uri, projection: Array&lt;out String&gt;?, selection: String?, selectionArgs: Array&lt;out String&gt;?, sortOrder: String?): Cursor?</ID>
+    <ID>CyclomaticComplexMethod:ComicShelfStore.kt$ComicShelfStore$fun importComic(vaultId: String, uri: Uri): Comic</ID>
+    <ID>CyclomaticComplexMethod:SafeCbzArchive.kt$SafeCbzArchive$internal fun validateEntryName(name: String): String</ID>
+    <ID>LongParameterList:ComicShelfStoreTest.kt$ComicShelfStoreTest$(id: String, title: String, uri: String, count: Int, page: Int, format: String = "CBZ")</ID>
+    <ID>LongParameterList:ComicZoomMath.kt$ComicZoomMath$( imageWidth: Int, imageHeight: Int, viewportWidth: Float, viewportHeight: Float, fit: ComicZoomFit, zoom: Float )</ID>
+    <ID>LongParameterList:SafeCbrArchiveTest.kt$SafeCbrArchiveTest$( name: String, unpacked: Long = 64, packed: Long = 64, encrypted: Boolean = false, splitBefore: Boolean = false, splitAfter: Boolean = false, directory: Boolean = false )</ID>
+    <ID>LoopWithTooManyJumpStatements:ComicFileFingerprint.kt$ComicFileFingerprint$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ComicShelfStore.kt$ComicShelfStore$while</ID>
+    <ID>LoopWithTooManyJumpStatements:SafeCbrArchive.kt$SafeCbrArchive$while</ID>
+    <ID>LoopWithTooManyJumpStatements:SafeCbzArchive.kt$SafeCbzArchive.Inspection$while</ID>
+    <ID>MagicNumber:ComicDocumentTypes.kt$ComicDocumentTypes$3</ID>
+    <ID>MagicNumber:ComicDocumentTypes.kt$ComicDocumentTypes$4</ID>
+    <ID>MagicNumber:ComicFileFingerprint.kt$ComicFileFingerprint$1024</ID>
+    <ID>MagicNumber:ComicFileFingerprint.kt$ComicFileFingerprint$32</ID>
+    <ID>MagicNumber:ComicFolderArchive.kt$ComicFolderArchive$65536</ID>
+    <ID>MagicNumber:ComicShelfScreen.kt$20_000</ID>
+    <ID>MagicNumber:ComicShelfScreen.kt$5_000_000L</ID>
+    <ID>MagicNumber:ComicShelfStore.kt$ComicShelfStore$180</ID>
+    <ID>MagicNumber:ComicShelfStore.kt$ComicShelfStore$8</ID>
+    <ID>MagicNumber:ComicZoomMath.kt$ComicZoomMath$0.5f</ID>
+    <ID>MagicNumber:SafeCbrArchive.kt$SafeCbrArchive$1024</ID>
+    <ID>MagicNumber:SafeCbrArchive.kt$SafeCbrArchive$32</ID>
+    <ID>MagicNumber:SafeCbrArchive.kt$SafeCbrArchive$8</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive$24</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive$32</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive$512</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive.Inspection$1024L</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive.Inspection$500L</ID>
+    <ID>MagicNumber:SafeCbzArchive.kt$SafeCbzArchive.Inspection$8192</ID>
+    <ID>MaxLineLength:ComicShelfScreen.kt$message = if (target == null) "Imported ${result.title} (${result.format}, ${result.pageCount} pages)" else "Comic restored; reading progress retained."</ID>
+    <ID>MaxLineLength:ComicShelfStore.kt$ComicShelfStore$val record = Comic(digest(uri.toString()), title, Uri.fromFile(target).toString(), pages.size, 0, "FOLDER", hash, ownerKey = digest(vaultId))</ID>
+    <ID>MaxLineLength:ComicViewOverrideTest.kt$ComicViewOverrideTest$assertEquals(ComicViewMode.CONTINUOUS_VERTICAL, ComicViewOverride.from(defaults.copy(readingMode = ComicReadingMode.VERTICAL_SCROLL)).mode)</ID>
+    <ID>MaxLineLength:ComicViewOverrideTest.kt$ComicViewOverrideTest$assertEquals(ComicViewMode.PAGED_RTL, ComicViewOverride.from(defaults.copy(readingDirection = ComicReadingDirection.RIGHT_TO_LEFT)).mode)</ID>
+    <ID>MaxLineLength:ComicViewOverrideTest.kt$ComicViewOverrideTest$assertEquals(ComicViewMode.VERTICAL_PAGER, ComicViewOverride.from(defaults.copy(readingMode = ComicReadingMode.VERTICAL_PAGER)).mode)</ID>
+    <ID>NestedBlockDepth:ComicFolderArchive.kt$ComicFolderArchive$fun write(tree: DocumentFile, resolver: ContentResolver, target: File)</ID>
+    <ID>SwallowedException:SafeCbrArchive.kt$SafeCbrArchive$e: Exception</ID>
+    <ID>ThrowsCount:ComicShelfStore.kt$ComicShelfStore$private fun importCbr(vaultId: String, uri: Uri, title: String, existing: List&lt;Comic&gt;): Comic</ID>
+    <ID>TooGenericExceptionCaught:ComicShelfStore.kt$ComicShelfStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ComicShelfStore.kt$ComicShelfStore$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SafeCbrArchive.kt$SafeCbrArchive$e: Exception</ID>
+    <ID>TooManyFunctions:ComicShelfStore.kt$ComicShelfStore</ID>
+    <ID>TooManyFunctions:SafeCbrArchive.kt$SafeCbrArchive</ID>
+    <ID>WildcardImport:ComicFolderRecoveryTest.kt$import org.junit.Assert.*</ID>
+    <ID>WildcardImport:ComicViewOverrideTest.kt$import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>
