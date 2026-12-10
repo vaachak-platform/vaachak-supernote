@@ -62,7 +62,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Real Skia-backed Bitmap/BitmapFactory, so comic pages and covers decode in JVM tests.
-        unitTests.all { it.systemProperty("robolectric.graphicsMode", "NATIVE") }
+        unitTests.all { test ->
+            test.systemProperty("robolectric.graphicsMode", "NATIVE")
+            // tools/supernote_screenshots.sh passes -Pvaachak.screenshots=<folder> for release pictures.
+            providers.gradleProperty("vaachak.screenshots").orNull?.let { test.systemProperty("vaachak.screenshots.dir", it) }
+        }
     }
 
     compileOptions {
@@ -121,6 +125,9 @@ dependencies {
     // RAR4/RAR5 CBR decoding. Source-available under the UnRAR license (not OSI-approved).
     implementation(libs.junrar)
 
+    // OPDS catalogs: HTTPS only, see catalog/CatalogClient.kt.
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
@@ -129,4 +136,6 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.mockk)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
 }

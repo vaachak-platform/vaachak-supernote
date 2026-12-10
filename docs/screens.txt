@@ -1,0 +1,13 @@
+# Release screenshot tour for tools/supernote_screenshots.sh.
+# One screen per line: NAME | what to have open on the Supernote (device mode).
+# Render mode draws the same screens from ReleaseScreenshots.kt with sample public-domain books.
+01-home              | Home, with a few books and a comic on the shelves
+02-books             | Books shelf (grid)
+03-comics            | Comics shelf
+04-comic-reader      | A comic open, controls showing (tap the middle of the page)
+05-catalog           | Catalog: Free libraries and My catalogs
+06-catalog-gutenberg | Catalog > Project Gutenberg menu
+07-catalog-browse    | A catalog page with books and Download buttons
+08-catalog-add       | Catalog > Add catalog form
+09-settings          | Settings
+10-book-reader       | A book open, controls showing (device mode only: the reader is a WebView)

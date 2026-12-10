@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    HTTPS only. Android 8.1 (Supernote A5X / A6X) ships a 2017 root store, so catalogs whose
+    certificates chain to newer roots fail with "Trust anchor for certification path not found"
+    (Project Gutenberg moved to SSL.com TLS RSA Root CA 2022 in October 2026). The app also
+    trusts Mozilla's current root list (res/raw/catalog_roots.pem, from certifi, MPL-2.0).
+    User-installed certificates are not trusted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/catalog_roots" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

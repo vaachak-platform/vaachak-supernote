@@ -1,6 +1,6 @@
 # User guide
 
-The rail on the left goes to **Home**, **Books**, **Comics** and **Settings**. **Catalog** and **Sync** are marked *Next*. They arrive in a later version.
+The rail on the left goes to **Home**, **Books**, **Comics**, **Catalog** and **Settings**. **Sync** is marked *Next*. It arrives in a later version.
 
 ## Home
 
@@ -31,6 +31,17 @@ The rail on the left goes to **Home**, **Books**, **Comics** and **Settings**. *
 - **Layout** sets single page, vertical pager, continuous scroll or webtoon. **Direction** sets left to right or right to left (manga). **Fit** sets fit page, fit width or fill screen. These choices are saved for each comic. **Reset to my defaults** goes back to your Settings.
 - **Refresh** clears e-ink ghosting now.
 
+## Catalog
+
+Catalog downloads free books over Wi-Fi. Books go to the Books shelf. CBZ and CBR comics go to Comics.
+
+- **Free libraries** come built in: **Project Gutenberg**, **Standard Ebooks** (new releases; the full catalog is for Patrons Circle members), **ManyBooks** and **Wikisource**.
+- Tap a library to browse it. Tap a row with **›** to open a section. Book rows show the format and size, with a **Download** button. A book you already have shows **On shelf**.
+- The search button searches the catalog, when the catalog supports search. **Previous page** and **Next page** are at the bottom of long lists. The back button goes up one page.
+- **Add catalog** adds your own OPDS catalog, such as Calibre's content server or COPS. Only `https://` addresses work. A user name and password are optional. The password is encrypted on the Supernote and is only sent to that catalog's own address. **Edit** and **Remove** are on each of your catalogs.
+- **Wikisource** opens a list: **English: ready to read**, then **Search** for English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu Wikisource. Search by title or author, in that language's script for the best results. Each row is a whole work. **Download** asks Wikimedia's export service to build the EPUB, which can take a minute for long books.
+- Standard Ebooks patrons can add `https://standardebooks.org/feeds/opds` with their email as the user name and no password.
+
 ## Settings
 
 - **Reading**
@@ -38,6 +49,6 @@ The rail on the left goes to **Home**, **Books**, **Comics** and **Settings**. *
   - **Books**: the default font, spacing, margins and style.
   - **Comics**: the starting layout, direction and fit.
 - **Language** lists the book languages that the language update will support: English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu. The app's own text stays in English.
-- **Library** shows how many books and comics are on this Supernote. Sync and catalogs are coming next.
+- **Library** shows how many books and comics are on this Supernote. Sync is coming next.
 
-Vaachak for Supernote works fully offline. It has no internet access in this version.
+Vaachak goes online only when you open a catalog, and only over HTTPS. There are no accounts and no tracking.

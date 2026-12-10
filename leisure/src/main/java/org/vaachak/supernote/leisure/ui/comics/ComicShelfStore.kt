@@ -20,6 +20,8 @@ class ComicShelfStore(private val context: Context) {
     private companion object {
         val mutationLock = Any()
         val readerWrites = java.util.concurrent.Executors.newSingleThreadExecutor()
+        const val SIGNATURE_BYTES = 8
+        const val MAX_TITLE = 180
     }
     private val resolver = context.applicationContext.contentResolver
     private val preferences = context.applicationContext.getSharedPreferences(
@@ -94,6 +96,40 @@ class ComicShelfStore(private val context: Context) {
             importCbr(vaultId, uri, title, existing)
         } else {
             importCbzInternal(vaultId, uri, title, existing)
+        }
+    }
+
+    /**
+     * Add a comic downloaded from a catalog. A private copy is checked page by page before it is shelved;
+     * [file] is left for the caller to delete. [source] is the download address, used for duplicate checks.
+     */
+    fun importDownloaded(vaultId: String, file: File, title: String, source: String): Comic = synchronized(mutationLock) {
+        val header = ByteArray(SIGNATURE_BYTES)
+        val read = file.inputStream().use { it.read(header) }
+        val format = ComicDocumentTypes.signatureFormat(header.copyOf(read.coerceAtLeast(0)))
+            ?: throw IOException("The download is not a ZIP or RAR comic archive")
+        val name = title.trim().take(MAX_TITLE).ifBlank { "Untitled comic" }
+        val existing = list(vaultId)
+        withStagedComic(vaultId) { staged ->
+            val hash = file.inputStream().use { input ->
+                staged.outputStream().use { output -> ComicFileFingerprint.calculate(input, output) }
+            }
+            checkDuplicate(existing, source, hash, name)
+            val pages = if (format == "CBR") {
+                SafeCbrArchive.inspect(staged).pages.also { SafeCbrArchive.readPage(staged, it.first()) }
+            } else {
+                staged.inputStream().use { SafeCbzArchive.inspect(it).pages }
+            }
+            val target = publishStaged(vaultId, staged, hash, format.lowercase(java.util.Locale.ROOT), replace = false)
+            val record = Comic(digest(source), name, Uri.fromFile(target).toString(), pages.size, 0, format, hash,
+                ownerKey = digest(vaultId))
+            try {
+                save(vaultId, existing + record)
+            } catch (e: IOException) {
+                if (!target.delete()) e.addSuppressed(IOException("Could not clean up the downloaded comic"))
+                throw e
+            }
+            record
         }
     }
 

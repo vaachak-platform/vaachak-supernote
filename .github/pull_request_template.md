@@ -21,7 +21,7 @@
 ## Security and storage
 - [ ] No secrets, signing keys, private books or comics committed
 - [ ] File and archive input is bounded and validated; errors are shown, not crashed on
-- [ ] No new permission (the app has no INTERNET permission), or the reason is explained
+- [ ] No new permission or network use (INTERNET is only for HTTPS OPDS catalogs), or the reason is explained
 - [ ] Storage or settings format changes include a migration note, or N/A
 
 ## Quality gates

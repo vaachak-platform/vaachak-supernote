@@ -1,5 +1,6 @@
 package org.vaachak.supernote.leisure.ui.books
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -9,6 +10,7 @@ import org.json.JSONObject
 import org.vaachak.supernote.leisure.ui.comics.ComicFileFingerprint
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 
 /**
@@ -39,16 +41,28 @@ class BookShelfStore(private val context: Context) {
     fun coverFile(book: Book): File = File(directory(), "${book.id}.cover.png")
 
     /** Copy and fingerprint the EPUB; [readMetadata] returns title/author and writes the cover. */
+    fun importBook(uri: Uri, readMetadata: (epub: File, cover: File) -> Pair<String?, String?>): Book =
+        importFrom(displayName(resolver, uri), readMetadata) {
+            resolver.openInputStream(uri) ?: throw IOException("Could not read the selected book")
+        }
+
+    /** Add an EPUB downloaded from a catalog. [file] is left in place; the shelf keeps its own copy. */
+    fun importDownloaded(file: File, displayName: String, readMetadata: (epub: File, cover: File) -> Pair<String?, String?>): Book =
+        importFrom(displayName, readMetadata) { file.inputStream() }
+
     @Synchronized
-    fun importBook(uri: Uri, readMetadata: (epub: File, cover: File) -> Pair<String?, String?>): Book {
-        val displayName = displayName(uri)
+    private fun importFrom(
+        displayName: String,
+        readMetadata: (epub: File, cover: File) -> Pair<String?, String?>,
+        open: () -> InputStream
+    ): Book {
         check(displayName.lowercase(Locale.ROOT).endsWith(".epub")) { "Choose an .epub file" }
         val dir = directory().apply { mkdirs() }
         val staged = File.createTempFile("import-", ".part", dir)
         try {
-            val hash = resolver.openInputStream(uri)?.use { input ->
+            val hash = open().use { input ->
                 staged.outputStream().use { output -> ComicFileFingerprint.calculate(input, output) }
-            } ?: throw IOException("Could not read the selected book")
+            }
             check(isZip(staged)) { "File is not an EPUB" }
             val existing = list()
             val duplicate = existing.firstOrNull { it.id == hash }
@@ -95,22 +109,9 @@ class BookShelfStore(private val context: Context) {
         if (!prefs.edit().putString(SHELF_ENTRY, encode(books)).commit()) throw IOException("Could not save the shelf")
     }
 
-    private fun displayName(uri: Uri): String {
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
-        }
-        return uri.lastPathSegment.orEmpty()
-    }
-
-    private fun isZip(file: File): Boolean = file.inputStream().use { input ->
-        val header = ByteArray(ZIP_MAGIC.size)
-        input.read(header) == header.size && header.contentEquals(ZIP_MAGIC)
-    }
-
     companion object {
         private const val SHELF_ENTRY = "books"
         private const val MAX_TEXT = 200
-        private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
         internal fun encode(books: List<Book>): String = JSONArray().apply {
             books.forEach { b ->
@@ -148,6 +149,19 @@ class BookShelfStore(private val context: Context) {
 }
 
 private const val LOG_TAG = "BookShelfStore"
+private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+
+private fun displayName(resolver: ContentResolver, uri: Uri): String {
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
+    }
+    return uri.lastPathSegment.orEmpty()
+}
+
+private fun isZip(file: File): Boolean = file.inputStream().use { input ->
+    val header = ByteArray(ZIP_MAGIC.size)
+    input.read(header) == header.size && header.contentEquals(ZIP_MAGIC)
+}
 
 /** True when the file is gone afterwards. Failures are logged, never thrown. */
 private fun deleteQuietly(file: File): Boolean {

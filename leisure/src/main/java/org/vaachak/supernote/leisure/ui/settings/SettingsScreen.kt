@@ -87,7 +87,7 @@ fun SettingsScreen(settings: AppSettings, versionName: String, modifier: Modifie
             Column {
                 SettingRow("Sync", "Keep progress in step with Vaachak on your phone", "Next")
                 Divider()
-                SettingRow("Catalogs", "Browse and download from OPDS catalogs", "Next")
+                SettingRow("Catalogs", "Gutenberg, Standard Ebooks, ManyBooks, Wikisource and your own. Open Catalog on the rail.", null)
                 Divider()
                 StorageRow(vaultId)
             }

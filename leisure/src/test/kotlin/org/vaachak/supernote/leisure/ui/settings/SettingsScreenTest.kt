@@ -95,7 +95,7 @@ class SettingsScreenTest {
         ReadingLanguages.supported.forEach { compose.onNodeWithText(it.label).performScrollTo().assertIsDisplayed() }
         compose.onNodeWithText("Hindi · हिन्दी").assertIsDisplayed()
         compose.onNodeWithText("0 books · 0 comics on this Supernote").performScrollTo().assertIsDisplayed()
-        assertEquals(2, compose.onAllNodesWithText("Next").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("Next").fetchSemanticsNodes().size)
         compose.onNodeWithText("Vaachak for Supernote 9.9.9").performScrollTo().assertIsDisplayed()
     }
 
