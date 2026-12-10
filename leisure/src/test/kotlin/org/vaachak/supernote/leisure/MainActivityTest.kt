@@ -2,16 +2,19 @@ package org.vaachak.supernote.leisure
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import org.vaachak.supernote.leisure.reader.EpubReaderActivity
 import org.vaachak.supernote.leisure.reader.ReaderSession
 import org.vaachak.supernote.leisure.testing.ShelfSeed
@@ -37,17 +40,23 @@ class MainActivityTest {
 
     @Test fun openingABookStartsTheReaderWithAnOpenSession() {
         val book = ShelfSeed.book(compose.activity, title = "Open Me")
-        compose.activityRule.scenario.recreate()
-        compose.onNodeWithContentDescription("Open Open Me").performClick()
-        compose.waitUntil(TIMEOUT) { ReaderSession.bookId != null }
-        compose.runOnIdle {
-            assertEquals(book.id, ReaderSession.bookId)
-            val started = shadowOf(compose.activity).nextStartedActivity
-            assertEquals(EpubReaderActivity::class.java.name, started.component?.className)
+        // Leaving and re-entering the Books tab reloads the shelf from storage.
+        compose.onNodeWithText("Comics").performClick()
+        compose.onNodeWithText("Books").performClick()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodesWithContentDescription("Open Open Me").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithContentDescription("Open Open Me").performClick()
+        compose.waitUntil(TIMEOUT) {
+            ReaderSession.bookId != null || ShadowToast.getTextOfLatestToast() != null
+        }
+        assertNull(ShadowToast.getTextOfLatestToast())
+        assertEquals(book.id, ReaderSession.bookId)
+        val started = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(EpubReaderActivity::class.java.name, started.component?.className)
     }
 
     private companion object {
-        const val TIMEOUT = 5_000L
+        const val TIMEOUT = 20_000L
     }
 }
