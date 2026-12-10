@@ -52,16 +52,29 @@ jobs:
             --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
 
       # The secret is not passed to pull requests from forks; skip instead of failing them.
-      - name: Unit-test line coverage per module
+      - name: Unit-test coverage per module
         run: |
           for m in core leisure; do
             f="$m/build/reports/coverage/test/debug/report.xml"
             python3 - "$m" "$f" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import sys, xml.etree.ElementTree as ET
           root = ET.parse(sys.argv[2]).getroot()
-          line = next(c for c in root.findall("counter") if c.get("type") == "LINE")
-          missed, covered = int(line.get("missed")), int(line.get("covered"))
-          print(f"{sys.argv[1]}: {covered}/{missed + covered} lines covered ({100 * covered / max(1, missed + covered):.1f}%)")
+          def counts(node, kind):
+              c = next((c for c in node.findall("counter") if c.get("type") == kind), None)
+              return (0, 0) if c is None else (int(c.get("missed")), int(c.get("covered")))
+          lm, lc = counts(root, "LINE")
+          bm, bc = counts(root, "BRANCH")
+          # Sonar's coverage counts lines and branch conditions together.
+          sonar = 100 * (lc + bc) / max(1, lm + lc + bm + bc)
+          print(f"{sys.argv[1]}: {lc}/{lm + lc} lines, {bc}/{bm + bc} branches, Sonar-style {sonar:.1f}%")
+          files = []
+          for pkg in root.findall("package"):
+              for f in pkg.findall("sourcefile"):
+                  (m1, _), (m2, _) = counts(f, "LINE"), counts(f, "BRANCH")
+                  if m1 + m2:
+                      files.append((m1 + m2, m1, m2, pkg.get("name") + "/" + f.get("name")))
+          for total, m1, m2, name in sorted(files, reverse=True)[:12]:
+              print(f"  {name}: {m1} lines and {m2} branches missed")
           PY
           done
 
@@ -92,6 +105,11 @@ jobs:
           curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/issues/search?componentKeys=vaachak-platform_vaachak-supernote&${query#projectKey=vaachak-platform_vaachak-supernote&}&resolved=false&types=BUG,VULNERABILITY&ps=100" \
             | jq -r '.issues[] | "\(.type)\t\(.severity)\t\(.component | sub("^[^:]*:"; "")):\(.line)\t\(.rule)\t\(.message)"' \
             | tee -a "$GITHUB_STEP_SUMMARY"
+          # The files with the most uncovered new lines, which is where tests help the coverage gate most.
+          echo "Most uncovered new lines (file, uncovered lines, new coverage %):"
+          curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/measures/component_tree?component=vaachak-platform_vaachak-supernote&${query#projectKey=vaachak-platform_vaachak-supernote&}&qualifiers=FIL&metricKeys=new_uncovered_lines,new_coverage&ps=500" \
+            | jq -r '[.components[] | {path, u: ((.measures[] | select(.metric == "new_uncovered_lines") | (.period.value // .periods[0].value // "0")) | tonumber), c: ((.measures[] | select(.metric == "new_coverage") | (.period.value // .periods[0].value // "-")))}] | sort_by(-.u) | .[:20][] | "\(.path)\t\(.u)\t\(.c)"' \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true
 
       - name: Explain skipped analysis
         if: env.SONAR_TOKEN == ''
