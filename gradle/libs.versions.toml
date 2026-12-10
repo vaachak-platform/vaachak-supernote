@@ -24,6 +24,7 @@ junrar = "8.1.2"
 junit = "4.13.2"
 robolectric = "4.16.1"
 coroutinesTest = "1.10.2"
+mockk = "1.14.9"
 
 [libraries]
 android-desugar = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
@@ -50,6 +51,7 @@ junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" 
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
