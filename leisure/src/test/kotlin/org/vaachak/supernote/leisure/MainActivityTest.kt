@@ -47,16 +47,24 @@ class MainActivityTest {
             compose.onAllNodesWithContentDescription("Open Open Me").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Open Open Me").performClick()
-        compose.waitUntil(TIMEOUT) {
-            ReaderSession.bookId != null || ShadowToast.getTextOfLatestToast() != null
+        val opened = runCatching {
+            compose.waitUntil(TIMEOUT) { ReaderSession.bookId != null || ShadowToast.getTextOfLatestToast() != null }
         }
+        check(opened.isSuccess) { "Reader never opened. Worker threads:\n" + workerStacks() }
         assertNull(ShadowToast.getTextOfLatestToast())
         assertEquals(book.id, ReaderSession.bookId)
         val started = shadowOf(compose.activity).nextStartedActivity
         assertEquals(EpubReaderActivity::class.java.name, started.component?.className)
     }
 
+    private fun workerStacks(): String = Thread.getAllStackTraces()
+        .filterKeys { it.name.startsWith("DefaultDispatcher") || it.name == "main" || it.name.contains("Test worker") }
+        .entries.joinToString("\n\n") { (thread, stack) ->
+            "${thread.name} ${thread.state}\n" + stack.take(STACK_DEPTH).joinToString("\n") { "  at $it" }
+        }
+
     private companion object {
+        const val STACK_DEPTH = 40
         const val TIMEOUT = 20_000L
     }
 }
