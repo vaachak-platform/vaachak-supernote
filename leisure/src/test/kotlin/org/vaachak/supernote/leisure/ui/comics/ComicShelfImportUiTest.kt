@@ -66,6 +66,26 @@ class ComicShelfImportUiTest {
         assertEquals(1, ComicShelfStore(compose.activity).list(vault).size)
     }
 
+    @Test fun relinkKeepsTheComicAndRemoveTakesItOff() {
+        compose.onNodeWithContentDescription("Import CBZ or CBR comic").performClick()
+        waitForText("Imported Picked Comic (CBZ, 2 pages)")
+        compose.onNodeWithContentDescription("All comics").performClick()
+        compose.onNodeWithContentDescription("More options for Picked Comic").performClick()
+        compose.onNodeWithText("Relink original media").performClick()
+        waitForText("Comic restored; reading progress retained.")
+        assertEquals(1, ComicShelfStore(compose.activity).list(vault).size)
+        compose.onNodeWithContentDescription("More options for Picked Comic").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitUntil(TIMEOUT) { ComicShelfStore(compose.activity).list(vault).isEmpty() }
+    }
+
+    @Test fun aFileIsNotAnImageFolder() {
+        compose.onNodeWithContentDescription("All comics").performClick()
+        compose.onNodeWithText("Import image folder").performClick()
+        waitForText("Image folder could not be imported or verified. Existing shelf retained.")
+        assertTrue(ComicShelfStore(compose.activity).list(vault).isEmpty())
+    }
+
     @Test fun nonComicFileIsRejected() {
         provider.get().displayName = "notes.txt"
         compose.onNodeWithContentDescription("Import CBZ or CBR comic").performClick()
