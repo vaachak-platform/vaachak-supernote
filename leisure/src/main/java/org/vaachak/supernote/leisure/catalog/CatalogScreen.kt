@@ -307,11 +307,11 @@ private fun EntryRow(entry: CatalogEntry, state: EntryState, onOpen: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            Text(entry.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+            if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
-            if (entry.isBook) Text(formatLabel(entry), style = MaterialTheme.typography.bodySmall)
+            if (entry.isBook) Text(formatLabel(entry), style = MaterialTheme.typography.bodyMedium)
         }
         when (state) {
             EntryState.SECTION -> Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open ${entry.title}")
