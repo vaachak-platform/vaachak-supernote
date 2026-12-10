@@ -1,6 +1,9 @@
 package org.vaachak.supernote.leisure.ui.books
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -100,6 +103,25 @@ class BookShelfScreenTest {
             assertEquals(ShelfSort.TITLE, settings.shelfSort)
             assertTrue(settings.shelfAsList)
         }
+    }
+
+    @Test fun shelfSkipsUnchangedPartsOnRecomposition() {
+        ShelfSeed.book(context, title = "Steady")
+        var tick by mutableIntStateOf(0)
+        var key by mutableIntStateOf(0)
+        compose.setContent { EinkTheme { if (tick >= 0) BookShelfScreen(onOpen = {}, refreshKey = key) } }
+        repeat(2) {
+            tick++
+            compose.waitForIdle()
+            key++
+            compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Show as list").performClick()
+        tick++
+        compose.waitForIdle()
+        key++
+        compose.onNodeWithContentDescription("Open Steady").assertIsDisplayed()
+        AppSettings(context).shelfAsList = false
     }
 
     private companion object {

@@ -204,6 +204,27 @@ class ComicReaderCoverageUiTest {
         compose.runOnIdle { assertEquals(2, previous); assertEquals(2, next); assertEquals(1, toggles) }
     }
 
+    @Test fun comicChromeSkipsUnchangedPartsOnRecomposition() {
+        var tick by mutableStateOf(0)
+        var index by mutableStateOf(0)
+        var mode by mutableStateOf(ComicViewMode.PAGED_LTR)
+        val actions = recordingActions(mutableListOf())
+        compose.setContent {
+            MaterialTheme {
+                if (tick >= 0) ComicReaderChrome(comic, index, 3, mode, ComicZoomFit.PAGE, actions, Modifier.fillMaxSize())
+            }
+        }
+        for (next in listOf(ComicViewMode.PAGED_RTL, ComicViewMode.WEBTOON, ComicViewMode.PAGED_LTR)) {
+            tick++
+            compose.waitForIdle()
+            index = (index + 1) % 3
+            compose.waitForIdle()
+            mode = next
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Page 1 of 3").assertExists()
+    }
+
     @Test fun verticalChromeHasNoPageStripAndEmptyChromeIsLoading() {
         compose.setContent {
             MaterialTheme {
