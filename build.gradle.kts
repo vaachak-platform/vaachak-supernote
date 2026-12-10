@@ -1,3 +1,4 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 
 plugins {
@@ -34,6 +35,15 @@ subprojects {
     val prepareRobolectric = tasks.register<Sync>("prepareRobolectricRuntime") {
         from(robolectricRuntime)
         into(robolectricDir)
+    }
+    // Robolectric loads app classes through its own class loader; without these JaCoCo records none of them.
+    pluginManager.withPlugin("jacoco") {
+        tasks.withType<Test>().configureEach {
+            extensions.configure<JacocoTaskExtension> {
+                isIncludeNoLocationClasses = true
+                excludes = listOf("jdk.internal.*")
+            }
+        }
     }
     tasks.withType<Test>().configureEach {
         dependsOn(prepareRobolectric)
