@@ -25,9 +25,7 @@ data class CatalogEntry(
     val navHref: String? = null,
     val downloadHref: String? = null,
     val format: DownloadFormat? = null,
-    val size: Long? = null,
-    /** A page built into the app (such as a search page), opened without the network. */
-    val page: CatalogFeed? = null
+    val size: Long? = null
 ) {
     val isBook: Boolean get() = format != null && downloadHref != null
 }

@@ -38,7 +38,7 @@ object BuiltInCatalogs {
             url = Wikisource.READY_FOR_EXPORT,
             builtIn = true,
             menu = Wikisource.menu(),
-            note = "Search Wikisource in English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu"
+            note = "Browse and search Wikisource in English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu"
         )
     )
 }

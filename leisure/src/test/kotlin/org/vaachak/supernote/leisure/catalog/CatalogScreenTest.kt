@@ -13,6 +13,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -168,6 +172,39 @@ class CatalogScreenTest {
         compose.onNodeWithContentDescription("Search catalog").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor("Project Gutenberg")
+    }
+
+    @Test fun wikisourceListsEveryBookInALanguageAndSearchesIt() {
+        val asked = mutableListOf<String>()
+        val wikisource = CatalogClient.defaultClient().newBuilder().addInterceptor { chain ->
+            val url = chain.request().url
+            asked += url.toString()
+            val body = when {
+                url.queryParameter("srsearch") != null -> """{"query":{"search":[{"ns":0,"title":"रंगभूमि/भाग 2"}]}}"""
+                url.queryParameter("apfrom") != null -> WikisourceTest.allPages(listOf("सेवासदन"), null)
+                else -> WikisourceTest.allPages(listOf("गोदान", "गोदान/अध्याय 1"), "गोदान/अध्याय 2")
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody("application/json; charset=utf-8".toMediaType())).build()
+        }.build()
+        compose.setContent { EinkTheme { CatalogScreen(vault, store = store, client = CatalogClient(wikisource)) } }
+
+        compose.onNodeWithText("Wikisource").performScrollTo().performClick()
+        waitFor("English: ready to read")
+        compose.onNodeWithText("Hindi · हिन्दी: all books").performScrollTo().performClick()
+        waitFor("Hindi Wikisource: all books")
+        compose.onNodeWithContentDescription("Download गोदान").assertIsDisplayed()
+        assertTrue(asked.single().startsWith("https://hi.wikisource.org/w/api.php"))
+
+        compose.onNodeWithText("Next page").performScrollTo().performClick()
+        waitFor("सेवासदन")
+
+        compose.onNodeWithContentDescription("Search catalog").performClick()
+        compose.onNodeWithContentDescription("Search terms").performTextInput("रंगभूमि")
+        compose.onNodeWithText("Search").performClick()
+        waitFor("Hindi Wikisource: रंगभूमि")
+        compose.onNodeWithContentDescription("Download रंगभूमि").assertIsDisplayed()
+        assertEquals(3, asked.size)
     }
 
     @Test fun rowStatesAndSizes() {
