@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
@@ -83,14 +82,11 @@ class EpubReaderActivityTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
             compose.onNodeWithContentDescription("Contents").performClick()
             compose.onNodeWithText("Chapter Two").performClick()
-            scenario.onActivity { it.setChrome(true) }
+            var reader: EpubReaderActivity? = null
+            scenario.onActivity { it.setChrome(true); reader = it }
             compose.onNodeWithContentDescription("Back to books").performClick()
-            compose.waitUntil(TIMEOUT) { scenario.state == Lifecycle.State.DESTROYED }
+            compose.runOnIdle { assertTrue(checkNotNull(reader).isFinishing) }
         }
         assertNull(ReaderSession.publication)
-    }
-
-    private companion object {
-        const val TIMEOUT = 20_000L
     }
 }
