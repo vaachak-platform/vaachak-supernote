@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -151,7 +152,8 @@ class EpubReaderActivity : AppCompatActivity() {
         }, SETTLE_MILLIS)
     }
 
-    private fun setChrome(visible: Boolean) {
+    @VisibleForTesting
+    internal fun setChrome(visible: Boolean) {
         chromeVisible = visible
         if (!visible) showToc = false
         chromeView.isVisible = visible
