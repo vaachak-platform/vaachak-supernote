@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -188,6 +189,8 @@ private fun CatalogBrowserView(
     val catalog = browser.catalog ?: return
     val page = browser.page
     val feed = page?.feed
+    // A built-in search page opens with the search box ready.
+    LaunchedEffect(page) { if (page?.url == null && feed?.entries?.isEmpty() == true && browser.canSearch) searching = true }
 
     val download: (CatalogEntry) -> Unit = { entry ->
         if (downloading == null) {
@@ -235,7 +238,8 @@ private fun CatalogBrowserView(
         status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (feed != null && feed.entries.isEmpty()) {
-                Text("Nothing here.", Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyLarge)
+                Text(feed.hint ?: "Nothing here.", Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                    style = MaterialTheme.typography.bodyLarge)
             }
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(feed?.entries.orEmpty()) { entry ->
@@ -278,7 +282,7 @@ private fun PageButtons(feed: CatalogFeed, browser: CatalogBrowser, scope: kotli
 enum class EntryState { SECTION, READY, DOWNLOADING, BUSY, ON_SHELF, UNSUPPORTED }
 
 internal fun entryState(entry: CatalogEntry, downloading: String?, shelf: Set<String>): EntryState = when {
-    !entry.isBook && entry.navHref != null -> EntryState.SECTION
+    !entry.isBook && (entry.navHref != null || entry.page != null) -> EntryState.SECTION
     !entry.isBook -> EntryState.UNSUPPORTED
     downloading != null && downloading == entry.downloadHref -> EntryState.DOWNLOADING
     CatalogDownloads.titleKey(entry.title) in shelf -> EntryState.ON_SHELF

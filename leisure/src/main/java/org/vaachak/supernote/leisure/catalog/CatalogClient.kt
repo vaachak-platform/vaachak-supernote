@@ -50,7 +50,7 @@ class CatalogClient(
         try {
             var current = url
             repeat(MAX_PAGE_HOPS + 1) {
-                current = call(catalog, current, ACCEPT_BOOK).use { save(it, target) } ?: return@withContext
+                current = call(catalog, current, ACCEPT_BOOK, downloads).use { save(it, target) } ?: return@withContext
             }
             throw IOException("The catalog kept sending web pages instead of the book.")
         } catch (e: IOException) {
@@ -74,7 +74,10 @@ class CatalogClient(
         return null
     }
 
-    private fun call(catalog: Catalog, url: String, accept: String = ACCEPT_FEED): Response {
+    /** Downloads may wait longer for the first byte: Wikisource's export service builds the EPUB first. */
+    private val downloads: OkHttpClient by lazy { http.newBuilder().readTimeout(DOWNLOAD_READ_SECONDS, TimeUnit.SECONDS).build() }
+
+    private fun call(catalog: Catalog, url: String, accept: String = ACCEPT_FEED, client: OkHttpClient = http): Response {
         val secure = CatalogUrls.normalize(url)
         val request = Request.Builder().url(secure).header("Accept", accept)
         val signIn = login(catalog)
@@ -82,7 +85,7 @@ class CatalogClient(
             request.header("Authorization", Credentials.basic(signIn.username, signIn.password, Charsets.UTF_8))
         }
         val response = try {
-            http.newCall(request.build()).execute()
+            client.newCall(request.build()).execute()
         } catch (e: javax.net.ssl.SSLException) {
             throw IOException("Could not make a secure connection to this catalog. Its certificate is not trusted on this device.", e)
         }
@@ -116,6 +119,7 @@ class CatalogClient(
         private const val HTTP_NOT_FOUND = 404
         private const val CONNECT_SECONDS = 20L
         private const val READ_SECONDS = 60L
+        private const val DOWNLOAD_READ_SECONDS = 180L
         const val USER_AGENT = "Vaachak-Supernote/1.0 (Android e-reader)"
         private const val MAX_PAGE_HOPS = 2
         private const val SNIFF_BYTES = 16L * 1024

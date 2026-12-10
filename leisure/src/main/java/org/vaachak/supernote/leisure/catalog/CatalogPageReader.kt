@@ -16,8 +16,11 @@ object CatalogPageReader {
             throw IOException("The address returned a web page, not a catalog. It may need you to sign in.")
         }
         val feed = runCatching {
-            if (start.startsWith("{") || contentType.contains("json")) Opds2FeedReader.read(bytes, baseUrl)
-            else AtomFeedReader.read(bytes, baseUrl)
+            when {
+                Wikisource.isApi(baseUrl) -> Wikisource.read(bytes, baseUrl)
+                start.startsWith("{") || contentType.contains("json") -> Opds2FeedReader.read(bytes, baseUrl)
+                else -> AtomFeedReader.read(bytes, baseUrl)
+            }
         }.getOrNull()
         return feed ?: throw IOException("This page is not a catalog Vaachak can read.")
     }

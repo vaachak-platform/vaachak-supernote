@@ -12,6 +12,7 @@ The app has no accounts, analytics or crash reporting. It requests the `INTERNET
 - That key does not require user authentication (SonarCloud `kotlin:S6288`). The owner accepted this residual risk for catalog passwords on December 10, 2026. Most Supernotes have no screen lock, so an authentication-bound key would make private catalogs unusable. As a result, anyone who can run code as this app, or who has a compromised OS, could use the key. Built-in catalogs store no password. Use a catalog-specific password, not a shared one.
 - A download that returns a web page is only followed when the page has a meta refresh (Standard Ebooks' "your download has started" page), at most twice, and only over HTTPS. A catalog's sign-in still goes only to its own origin.
 - Responses are untrusted. Catalog pages are limited to 8 MB and 100 rows; XML nesting is limited and DTDs are not processed. Downloads are limited to 1 GB, written to the app cache, and then imported through the same checks as a file the reader picks (EPUB signature and SHA-256 for books; archive limits for comics). The cache copy is deleted afterwards.
+- Wikisource search sends the search words to `<language>.wikisource.org` (the MediaWiki search API) and downloads EPUBs from `ws-export.wmcloud.org`, both Wikimedia services over HTTPS.
 - The app sends the user agent `Vaachak-Supernote/1.0 (Android e-reader)` and nothing that identifies the reader.
 
 ## Local storage

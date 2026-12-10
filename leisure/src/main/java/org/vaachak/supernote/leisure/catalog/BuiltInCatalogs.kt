@@ -35,9 +35,10 @@ object BuiltInCatalogs {
         Catalog(
             id = "builtin-wikisource",
             title = "Wikisource",
-            url = "https://ws-export.wmcloud.org/opds/en/Ready_for_export.xml",
+            url = Wikisource.READY_FOR_EXPORT,
             builtIn = true,
-            note = "English Wikisource books that are ready to export"
+            menu = Wikisource.menu(),
+            note = "Search Wikisource in English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu"
         )
     )
 }

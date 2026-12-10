@@ -25,7 +25,9 @@ data class CatalogEntry(
     val navHref: String? = null,
     val downloadHref: String? = null,
     val format: DownloadFormat? = null,
-    val size: Long? = null
+    val size: Long? = null,
+    /** A page built into the app (such as a search page), opened without the network. */
+    val page: CatalogFeed? = null
 ) {
     val isBook: Boolean get() = format != null && downloadHref != null
 }
@@ -41,7 +43,9 @@ data class CatalogFeed(
     /** ... or an OpenSearch description to read the template from. */
     val searchDescription: String? = null,
     /** The page had more rows than Vaachak keeps. */
-    val truncated: Boolean = false
+    val truncated: Boolean = false,
+    /** What an empty page says instead of "Nothing here." */
+    val hint: String? = null
 )
 
 /**

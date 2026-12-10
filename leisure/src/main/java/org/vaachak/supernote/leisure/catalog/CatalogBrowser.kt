@@ -44,7 +44,13 @@ class CatalogBrowser(private val client: CatalogClient) {
 
     /** Opens a section row. */
     suspend fun open(entry: CatalogEntry) {
-        entry.navHref?.let { load(it, Move.PUSH) }
+        val page = entry.page
+        if (page != null) {
+            error = null
+            history = history + CatalogPage(null, page)
+        } else {
+            entry.navHref?.let { load(it, Move.PUSH) }
+        }
     }
 
     suspend fun next() {
