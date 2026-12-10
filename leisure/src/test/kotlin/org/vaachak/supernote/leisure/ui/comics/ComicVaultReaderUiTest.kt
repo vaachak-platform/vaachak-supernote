@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -115,9 +116,9 @@ class ComicVaultReaderUiTest {
                 compose.onAllNodesWithContentDescription("Back to comics")
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            for (choice in listOf("Vertical pager", "Fit width · pan taller pages", "Manga · Right to left")) {
-                compose.onNodeWithContentDescription("Comic reading and zoom options").performClick()
-                compose.onNodeWithText(choice).performClick()
+            for ((button, choice) in listOf("Layout" to "Vertical pager", "Fit" to "Fit width", "Direction" to "Right to left (manga)")) {
+                compose.onNodeWithText(button).performClick()
+                compose.onNodeWithTag("choice:$choice").performClick()
             }
             compose.onNodeWithContentDescription("Back to comics").performClick()
             compose.waitUntil(20_000) { openedId == null }

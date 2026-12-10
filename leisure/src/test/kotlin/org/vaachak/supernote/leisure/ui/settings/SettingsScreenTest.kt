@@ -4,17 +4,24 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.vaachak.supernote.core.model.ComicPageFit
 import org.vaachak.supernote.core.model.ComicReadingDirection
 import org.vaachak.supernote.core.model.ComicReadingMode
+import org.vaachak.supernote.core.model.LineSpacing
+import org.vaachak.supernote.core.model.PageMargins
+import org.vaachak.supernote.core.model.ReadingLanguages
+import org.vaachak.supernote.core.model.ReadingTypeface
 import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
 
@@ -22,17 +29,21 @@ import org.vaachak.supernote.core.ui.EinkTheme
 class SettingsScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun choicesAreSavedToAppSettings() {
+    private fun show(): AppSettings {
         val settings = AppSettings(compose.activity)
         compose.setContent { EinkTheme { SettingsScreen(settings, versionName = "9.9.9") } }
+        return settings
+    }
 
+    @Test fun refreshAndComicDefaultsAreSaved() {
+        show()
+        compose.onNodeWithText("Full screen refresh").performClick()
         compose.onNodeWithText("Every 3").performClick()
         compose.onNodeWithText("Every 3").assertIsSelected()
-        compose.onNodeWithText("Manga (right to left)").performClick()
+        compose.onNodeWithText("Comics").performScrollTo().performClick()
+        compose.onNodeWithText("Right to left (manga)").performScrollTo().performClick()
         compose.onNodeWithText("Webtoon").performScrollTo().performClick()
         compose.onNodeWithText("Fit width").performScrollTo().performClick()
-        compose.onNodeWithText("Vaachak for Supernote 9.9.9").performScrollTo().assertIsDisplayed()
-
         compose.runOnIdle {
             val stored = AppSettings(compose.activity)
             assertEquals(3, stored.refreshInterval)
@@ -40,15 +51,52 @@ class SettingsScreenTest {
             assertEquals(ComicReadingMode.WEBTOON, stored.comicPreferences.readingMode)
             assertEquals(ComicPageFit.FIT_WIDTH, stored.comicPreferences.pageFit)
         }
-
-        compose.onNodeWithText("Off").performScrollTo().performClick()
+        compose.onNodeWithText("Webtoon · Right to left  ▴").assertIsDisplayed()
         compose.onNodeWithText("Left to right").performScrollTo().performClick()
         compose.onNodeWithText("Single page").performScrollTo().performClick()
-        compose.onNodeWithText("Whole page").performScrollTo().performClick()
+        compose.onNodeWithText("Fit page").performScrollTo().performClick()
+        // Opening another row closes this one.
+        compose.onNodeWithText("Full screen refresh").performScrollTo().performClick()
+        compose.onNodeWithText("Off").performClick()
         compose.runOnIdle {
             val stored = AppSettings(compose.activity)
             assertEquals(0, stored.refreshInterval)
             assertEquals(ComicReadingMode.SINGLE_PAGE, stored.comicPreferences.readingMode)
+            assertEquals(ComicPageFit.FIT_PAGE, stored.comicPreferences.pageFit)
+            assertTrue(compose.onAllNodesWithText("Single page").fetchSemanticsNodes().isEmpty())
         }
+    }
+
+    @Test fun bookDefaultsAreSaved() {
+        show()
+        compose.onNodeWithText("Books").performClick()
+        compose.onNodeWithText("Sans").performScrollTo().performClick()
+        compose.onNodeWithText("Compact").performScrollTo().performClick()
+        compose.onNodeWithText("Narrow").performScrollTo().performClick()
+        compose.onNodeWithText("Book style").performScrollTo().performClick()
+        compose.runOnIdle {
+            val stored = AppSettings(compose.activity)
+            assertEquals(ReadingTypeface.SANS, stored.epubTypeface)
+            assertEquals(LineSpacing.COMPACT, stored.epubLineSpacing)
+            assertEquals(PageMargins.NARROW, stored.epubMargins)
+            assertTrue(stored.epubPublisherStyles)
+        }
+        compose.onNodeWithText("Vaachak style").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse(AppSettings(compose.activity).epubPublisherStyles) }
+    }
+
+    @Test fun languagesLibraryAndAboutAreListed() {
+        show()
+        ReadingLanguages.supported.forEach { compose.onNodeWithText(it.label).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithText("Hindi · हिन्दी").assertIsDisplayed()
+        compose.onNodeWithText("0 books · 0 comics on this Supernote").performScrollTo().assertIsDisplayed()
+        assertEquals(2, compose.onAllNodesWithText("Next").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Vaachak for Supernote 9.9.9").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun pluralsReadNaturally() {
+        assertEquals("1 book", plural(1, "book"))
+        assertEquals("0 comics", plural(0, "comic"))
+        assertEquals("3 books", plural(3, "book"))
     }
 }

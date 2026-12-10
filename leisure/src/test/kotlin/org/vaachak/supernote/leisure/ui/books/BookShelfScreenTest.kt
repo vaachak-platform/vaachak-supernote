@@ -2,11 +2,13 @@ package org.vaachak.supernote.leisure.ui.books
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -14,6 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.vaachak.supernote.core.model.ShelfSort
+import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.testing.ShelfSeed
 
@@ -27,8 +31,8 @@ class BookShelfScreenTest {
 
     @Test fun emptyShelfExplainsHowToAddABook() {
         compose.setContent { EinkTheme { BookShelfScreen(onOpen = {}, refreshKey = 0) } }
-        compose.onNodeWithText("No books yet. Tap + to add an EPUB.").assertIsDisplayed()
-        compose.onNodeWithText("Books: 0").assertIsDisplayed()
+        compose.onNodeWithText(EMPTY).assertIsDisplayed()
+        compose.onNodeWithText("0 books on this Supernote").assertIsDisplayed()
         compose.onNodeWithContentDescription("Add EPUB book").assertIsDisplayed()
     }
 
@@ -36,7 +40,8 @@ class BookShelfScreenTest {
         val book = ShelfSeed.book(context, title = "Shelf Book")
         val opened = mutableListOf<String>()
         compose.setContent { EinkTheme { BookShelfScreen(onOpen = { opened += it.id }, refreshKey = 0) } }
-        compose.onNodeWithText("Books: 1").assertIsDisplayed()
+        compose.onNodeWithText("1 book on this Supernote").assertIsDisplayed()
+        compose.onNodeWithText("New").assertIsDisplayed()
         compose.onNodeWithText("Test Author").assertIsDisplayed()
         compose.onNodeWithContentDescription("Open Shelf Book").performClick()
         compose.onNodeWithContentDescription("More options for Shelf Book").performClick()
@@ -56,12 +61,49 @@ class BookShelfScreenTest {
         compose.onNodeWithContentDescription("More options for Gone Book").performClick()
         compose.onNodeWithText("Remove from shelf").performClick()
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodesWithText("No books yet. Tap + to add an EPUB.").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(EMPTY).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(BookShelfStore(context).list().isEmpty())
     }
 
+    @Test fun filtersSearchSortAndListView() {
+        ShelfSeed.book(context, title = "Alpha")
+        val beta = ShelfSeed.book(context, title = "Beta")
+        BookShelfStore(context).updateProgress(beta.id, "{}", 0.5)
+        compose.setContent { EinkTheme { BookShelfScreen(onOpen = {}, refreshKey = 0) } }
+        // Something is being read, so the shelf opens on Reading.
+        compose.onNodeWithText("Reading").assertIsSelected()
+        compose.onNodeWithContentDescription("Open Beta").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open Alpha").assertDoesNotExist()
+        compose.onNodeWithText("Not started").performClick()
+        compose.onNodeWithContentDescription("Open Alpha").assertIsDisplayed()
+        compose.onNodeWithText("Finished").performClick()
+        compose.onNodeWithText("No books here.").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+
+        compose.onNodeWithContentDescription("Search books").performClick()
+        compose.onNodeWithContentDescription("Search title or author").performTextInput("alp")
+        compose.onNodeWithContentDescription("Open Beta").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Open Alpha").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search title or author").performTextInput("zz")
+        compose.onNodeWithText("No books match “alpzz”.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Search books").performClick()
+        compose.onNodeWithContentDescription("Open Beta").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Sort books").performClick()
+        compose.onNodeWithText("Title").performClick()
+        compose.onNodeWithContentDescription("Show as list").performClick()
+        compose.onNodeWithContentDescription("Show as grid").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open Alpha").assertIsDisplayed()
+        compose.runOnIdle {
+            val settings = AppSettings(context)
+            assertEquals(ShelfSort.TITLE, settings.shelfSort)
+            assertTrue(settings.shelfAsList)
+        }
+    }
+
     private companion object {
         const val TIMEOUT = 5_000L
+        const val EMPTY = "No books yet. Tap Add EPUB to add one from the Document folder."
     }
 }

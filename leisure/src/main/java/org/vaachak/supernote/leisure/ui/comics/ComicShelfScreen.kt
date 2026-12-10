@@ -1,6 +1,18 @@
 package org.vaachak.supernote.leisure.ui.comics
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.outlined.FitScreen
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.testTag
+import org.vaachak.supernote.core.ui.EinkToolbarButton
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -47,8 +59,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBackIosNew
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -57,7 +67,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -263,7 +272,8 @@ fun ComicReaderScreen(
             // Supernote: clear e-ink ghosting every few page turns with one black frame.
             if (refreshPolicy.onPageTurn()) flash.flash()
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(),
+        onRefresh = flash::flash
     )
     FullRefreshFlash(flash)
     }
@@ -572,14 +582,14 @@ internal fun ComicReader(
     onBack: () -> Unit,
     onPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onViewOverride: ((ComicViewOverride?) -> Unit)? = null
+    onViewOverride: ((ComicViewOverride?) -> Unit)? = null,
+    onRefresh: () -> Unit = {}
 ) {
     var pages by remember(comic.id) { mutableStateOf<List<String>>(emptyList()) }
     var index by rememberSaveable(comic.id) { mutableIntStateOf(comic.lastPage) }
     var bitmap by remember(comic.id) { mutableStateOf<Bitmap?>(null) }
     var message by remember(comic.id) { mutableStateOf<String?>(null) }
     var chromeVisible by rememberSaveable(comic.id) { mutableStateOf(false) }
-    var modeMenu by remember { mutableStateOf(false) }
     val defaults = ComicViewOverride.from(preferences)
     val initial = comic.viewOverride ?: defaults
     var viewMode by rememberSaveable(comic.id) { mutableStateOf(initial.mode.name) }
@@ -590,7 +600,6 @@ internal fun ComicReader(
     fun selectView(next: ComicViewMode, nextFit: ComicZoomFit) {
         viewMode = next.name
         fitMode = nextFit.name
-        modeMenu = false
         onViewOverride?.invoke(ComicViewOverride(next, nextFit))
     }
     val fit = ComicZoomFit.valueOf(fitMode)
@@ -621,15 +630,16 @@ internal fun ComicReader(
         }
     }
 
-    fun advance(delta: Int) {
+    fun jump(target: Int) {
         if (pages.isEmpty()) return
-        val next = (index + delta).coerceIn(0, pages.lastIndex)
+        val next = target.coerceIn(0, pages.lastIndex)
         if (next != index) {
             index = next
             chromeVisible = false
             onPageChange(next)
         }
     }
+    fun advance(delta: Int) = jump(index + delta)
 
     // Capture the page list in composition, rather than reading mutable
     // state later from the lazy item provider during measurement.
@@ -736,23 +746,43 @@ internal fun ComicReader(
                 comic = comic,
                 index = index,
                 pageCount = pages.size,
-                vertical = vertical,
-                modeMenu = modeMenu,
-                onBack = onBack,
-                modifier = Modifier.fillMaxSize(),
-                onModeMenuChange = { modeMenu = it },
-                onReadingDirection = { selectView(if (it) ComicViewMode.PAGED_RTL else ComicViewMode.PAGED_LTR, fit) },
-                onVertical = { selectView(ComicViewMode.CONTINUOUS_VERTICAL, fit) },
-                onVerticalPager = { selectView(ComicViewMode.VERTICAL_PAGER, fit) },
-                onWebtoon = { selectView(ComicViewMode.WEBTOON, fit) },
-                onReset = { viewMode = defaults.mode.name; fitMode = defaults.fit.name; modeMenu = false; onViewOverride?.invoke(null) },
-                onFitChange = { selectView(mode, it) },
-                onPrevious = { advance(if (rtl) 1 else -1) },
-                onNext = { advance(if (rtl) -1 else 1) }
+                mode = mode,
+                fit = fit,
+                actions = ComicChromeActions(
+                    onBack = onBack,
+                    onSelect = ::selectView,
+                    onReset = { viewMode = defaults.mode.name; fitMode = defaults.fit.name; onViewOverride?.invoke(null) },
+                    onJump = { jump(it) },
+                    onRefresh = onRefresh
+                ),
+                modifier = Modifier.fillMaxSize()
             )
         }
     }
 }
+
+/** Layout choices in the comic reader, in menu order. */
+internal val COMIC_LAYOUTS = listOf(
+    ComicViewMode.PAGED_LTR to "Single page",
+    ComicViewMode.VERTICAL_PAGER to "Vertical pager",
+    ComicViewMode.CONTINUOUS_VERTICAL to "Continuous scroll",
+    ComicViewMode.WEBTOON to "Webtoon"
+)
+
+internal val COMIC_FITS = listOf(
+    ComicZoomFit.PAGE to "Fit page",
+    ComicZoomFit.WIDTH to "Fit width",
+    ComicZoomFit.FILL to "Fill screen"
+)
+
+/** What the comic reader controls can change. */
+internal class ComicChromeActions(
+    val onBack: () -> Unit,
+    val onSelect: (ComicViewMode, ComicZoomFit) -> Unit,
+    val onReset: () -> Unit,
+    val onJump: (Int) -> Unit,
+    val onRefresh: () -> Unit
+)
 
 /** Immersive overlay chrome; pages and gestures stay in the separate reader canvas. */
 @Composable
@@ -760,85 +790,116 @@ internal fun ComicReaderChrome(
     comic: ComicShelfStore.Comic,
     index: Int,
     pageCount: Int,
-    vertical: Boolean,
-    modeMenu: Boolean,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    onModeMenuChange: (Boolean) -> Unit,
-    onReadingDirection: (Boolean) -> Unit,
-    onVertical: () -> Unit,
-    onFitChange: (ComicZoomFit) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onVerticalPager: (() -> Unit)? = null,
-    onWebtoon: (() -> Unit)? = null,
-    onReset: (() -> Unit)? = null
+    mode: ComicViewMode,
+    fit: ComicZoomFit,
+    actions: ComicChromeActions,
+    modifier: Modifier = Modifier
 ) {
+    val vertical = mode == ComicViewMode.CONTINUOUS_VERTICAL || mode == ComicViewMode.WEBTOON
     Box(modifier) {
-            Surface(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.semantics {
-                        contentDescription = "Back to comics"
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+        Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Color.White) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = actions.onBack, modifier = Modifier.semantics { contentDescription = "Back to comics" }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.Black)
+                        Text("Comics", color = Color.Black, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(comic.title, modifier = Modifier.weight(1f), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                    Box {
-                        IconButton(onClick = { onModeMenuChange(true) }, modifier = Modifier.semantics {
-                            contentDescription = "Comic reading and zoom options"
-                        }) {
-                            Icon(Icons.Default.Tune, contentDescription = null)
+                    Text(comic.title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(if (pageCount == 0) "Loading…" else "Page ${index + 1} of $pageCount",
+                        Modifier.padding(end = 12.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider(thickness = 2.dp, color = Color.Black)
+            }
+        }
+        Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), color = Color.White) {
+            Column {
+                HorizontalDivider(thickness = 2.dp, color = Color.Black)
+                if (!vertical && pageCount > 0) ComicPageStrip(index, pageCount, actions.onJump)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    ComicChoiceButton(Icons.Outlined.ViewAgenda, "Layout", COMIC_LAYOUTS.firstOrNull {
+                        it.first == mode || (mode == ComicViewMode.PAGED_RTL && it.first == ComicViewMode.PAGED_LTR)
+                    }?.second, Modifier.weight(1f)) { close ->
+                        COMIC_LAYOUTS.forEach { (value, label) ->
+                            val current = value == mode || (mode == ComicViewMode.PAGED_RTL && value == ComicViewMode.PAGED_LTR)
+                            ChoiceItem(label, current) { close(); actions.onSelect(value, fit) }
                         }
-                        DropdownMenu(expanded = modeMenu, onDismissRequest = { onModeMenuChange(false) }) {
-                            DropdownMenuItem(text = { Text("Pages · Left to right") }, onClick = {
-                                onReadingDirection(false)
-                            })
-                            DropdownMenuItem(text = { Text("Manga · Right to left") }, onClick = {
-                                onReadingDirection(true)
-                            })
-                            DropdownMenuItem(text = { Text("Continuous vertical scroll") }, onClick = {
-                                onVertical()
-                            })
-                            if (onVerticalPager != null) DropdownMenuItem(text = { Text("Vertical pager") }, onClick = onVerticalPager)
-                            if (onWebtoon != null) DropdownMenuItem(text = { Text("Webtoon") }, onClick = onWebtoon)
-                            if (onReset != null) DropdownMenuItem(text = { Text("Reset to global defaults") }, onClick = onReset)
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text("Fit page · no cropping") }, onClick = {
-                                onFitChange(ComicZoomFit.PAGE)
-                            })
-                            DropdownMenuItem(text = { Text("Fit width · pan taller pages") }, onClick = {
-                                onFitChange(ComicZoomFit.WIDTH)
-                            })
-                            DropdownMenuItem(text = { Text("Fill screen · cropped, pannable") }, onClick = {
-                                onFitChange(ComicZoomFit.FILL)
-                            })
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Reset to my defaults") }, onClick = { close(); actions.onReset() })
+                    }
+                    ComicChoiceButton(Icons.Outlined.SwapHoriz, "Direction",
+                        if (mode == ComicViewMode.PAGED_RTL) "Right to left" else "Left to right", Modifier.weight(1f)) { close ->
+                        ChoiceItem("Left to right", mode == ComicViewMode.PAGED_LTR) {
+                            close(); actions.onSelect(ComicViewMode.PAGED_LTR, fit)
+                        }
+                        ChoiceItem("Right to left (manga)", mode == ComicViewMode.PAGED_RTL) {
+                            close(); actions.onSelect(ComicViewMode.PAGED_RTL, fit)
                         }
                     }
+                    val fitLabel = COMIC_FITS.firstOrNull { it.first == fit }?.second
+                    ComicChoiceButton(Icons.Outlined.FitScreen, "Fit", fitLabel, Modifier.weight(1f)) { close ->
+                        COMIC_FITS.forEach { (value, label) -> ChoiceItem(label, value == fit) { close(); actions.onSelect(mode, value) } }
+                    }
+                    EinkToolbarButton(Icons.Outlined.Refresh, "Refresh", actions.onRefresh, Modifier.weight(1f))
                 }
             }
-            Surface(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(onClick = onPrevious,
-                        enabled = pageCount > 0 && !vertical,
-                        modifier = Modifier.semantics { contentDescription = "Previous comic page" }) {
-                        Icon(Icons.Default.ArrowBackIosNew, contentDescription = null)
-                    }
-                    Text(if (pageCount == 0) "Loading…" else "${index + 1} / $pageCount",
-                        style = MaterialTheme.typography.labelLarge)
-                    IconButton(onClick = onNext,
-                        enabled = pageCount > 0 && !vertical,
-                        modifier = Modifier.semantics { contentDescription = "Next comic page" }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null)
-                    }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
+        onClick = onClick,
+        leadingIcon = { if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected") },
+        modifier = Modifier.testTag("choice:$label")
+    )
+}
+
+@Composable
+private fun ComicChoiceButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    detail: String?,
+    modifier: Modifier,
+    items: @Composable ColumnScope.(close: () -> Unit) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        EinkToolbarButton(icon, label, { open = true }, Modifier.fillMaxWidth(), detail)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { items { open = false } }
+    }
+}
+
+/** Numbered pages; the current one is black. Tapping a number jumps there. */
+@Composable
+private fun ComicPageStrip(index: Int, pageCount: Int, onJump: (Int) -> Unit) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (index - 3).coerceAtLeast(0))
+    LazyRow(
+        state = state,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(pageCount) { page ->
+            val current = page == index
+            Surface(
+                onClick = { onJump(page) },
+                shape = RoundedCornerShape(6.dp),
+                color = if (current) Color.Black else Color.White,
+                contentColor = if (current) Color.White else Color.Black,
+                border = BorderStroke(1.5.dp, Color.Black),
+                modifier = Modifier.size(width = 48.dp, height = 64.dp).semantics {
+                    contentDescription = "Go to page ${page + 1}"
+                    selected = current
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("${page + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
+        }
     }
 }
 
@@ -985,7 +1046,7 @@ private fun VerticalComicPage(
 }
 
 /** Validate image dimensions before allocating a sampled bitmap. */
-private fun decodeBoundedBitmap(data: ByteArray, maxDimension: Int): Bitmap {
+internal fun decodeBoundedBitmap(data: ByteArray, maxDimension: Int): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
     val width = bounds.outWidth

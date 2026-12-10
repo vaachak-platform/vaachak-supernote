@@ -5,6 +5,10 @@ import org.vaachak.supernote.core.model.ComicPageFit
 import org.vaachak.supernote.core.model.ComicPreferences
 import org.vaachak.supernote.core.model.ComicReadingDirection
 import org.vaachak.supernote.core.model.ComicReadingMode
+import org.vaachak.supernote.core.model.LineSpacing
+import org.vaachak.supernote.core.model.PageMargins
+import org.vaachak.supernote.core.model.ReadingTypeface
+import org.vaachak.supernote.core.model.ShelfSort
 
 /** Small, synchronous settings store. Everything is local; nothing here is synced. */
 class AppSettings(context: Context) {
@@ -38,6 +42,26 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_PUBLISHER_STYLES, false)
         set(value) { prefs.edit().putBoolean(KEY_PUBLISHER_STYLES, value).apply() }
 
+    var epubTypeface: ReadingTypeface
+        get() = enumOr(prefs.getString(KEY_TYPEFACE, null), ReadingTypeface.SERIF)
+        set(value) { prefs.edit().putString(KEY_TYPEFACE, value.name).apply() }
+
+    var epubLineSpacing: LineSpacing
+        get() = enumOr(prefs.getString(KEY_LINE_SPACING, null), LineSpacing.NORMAL)
+        set(value) { prefs.edit().putString(KEY_LINE_SPACING, value.name).apply() }
+
+    var epubMargins: PageMargins
+        get() = enumOr(prefs.getString(KEY_MARGINS, null), PageMargins.MEDIUM)
+        set(value) { prefs.edit().putString(KEY_MARGINS, value.name).apply() }
+
+    var shelfSort: ShelfSort
+        get() = enumOr(prefs.getString(KEY_SHELF_SORT, null), ShelfSort.RECENT)
+        set(value) { prefs.edit().putString(KEY_SHELF_SORT, value.name).apply() }
+
+    var shelfAsList: Boolean
+        get() = prefs.getBoolean(KEY_SHELF_LIST, false)
+        set(value) { prefs.edit().putBoolean(KEY_SHELF_LIST, value).apply() }
+
     companion object {
         const val DEFAULT_REFRESH_INTERVAL = 6
         const val MAX_REFRESH_INTERVAL = 20
@@ -49,6 +73,11 @@ class AppSettings(context: Context) {
         private const val KEY_REFRESH = "refresh_interval"
         private const val KEY_FONT = "epub_font_scale"
         private const val KEY_PUBLISHER_STYLES = "epub_publisher_styles"
+        private const val KEY_TYPEFACE = "epub_typeface"
+        private const val KEY_LINE_SPACING = "epub_line_spacing"
+        private const val KEY_MARGINS = "epub_margins"
+        private const val KEY_SHELF_SORT = "shelf_sort"
+        private const val KEY_SHELF_LIST = "shelf_as_list"
 
         private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
             enumValues<T>().firstOrNull { it.name == name } ?: fallback
