@@ -39,7 +39,7 @@ class WikisourceTest {
         assertTrue(page.entries.all { it.isBook && it.format == DownloadFormat.EPUB })
         assertEquals(hindi, page.searchTemplate)
         val next = page.nextHref!!.toHttpUrl()
-        assertEquals("रंगभूमि/भाग 1", next.queryParameter("apfrom"))
+        assertEquals("रंगभूमि/भाग_1", next.queryParameter("apfrom"))
         assertNull(next.queryParameter("apcontinue"))
     }
 
