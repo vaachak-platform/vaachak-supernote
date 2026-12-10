@@ -11,9 +11,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -21,12 +21,14 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.Spread
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.util.DirectionalNavigationAdapter
@@ -34,9 +36,13 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.positions
 import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.core.eink.RefreshPolicy
 import org.vaachak.supernote.core.eink.SupernotePanel
+import org.vaachak.supernote.core.model.LineSpacing
+import org.vaachak.supernote.core.model.PageMargins
+import org.vaachak.supernote.core.model.ReadingTypeface
 import org.vaachak.supernote.core.settings.AppSettings
 import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.ui.books.BookShelfStore
@@ -50,17 +56,23 @@ class EpubReaderActivity : AppCompatActivity() {
 
     private lateinit var settings: AppSettings
     private lateinit var store: BookShelfStore
+    private lateinit var bookmarkStore: BookmarkStore
     private lateinit var refreshPolicy: RefreshPolicy
     private lateinit var bookId: String
     private lateinit var publication: Publication
     private lateinit var flashView: View
     private lateinit var chromeView: ComposeView
+    private lateinit var contents: List<Pair<Link, Int>>
 
     private var chromeVisible by mutableStateOf(false)
-    private var showToc by mutableStateOf(false)
+    private var panel by mutableStateOf(ReaderPanel.NONE)
     private var progression by mutableDoubleStateOf(0.0)
-    private var fontScale by mutableDoubleStateOf(1.4)
-    private var publisherStyles by mutableStateOf(false)
+    private var locator by mutableStateOf<Locator?>(null)
+    private var positionCount by mutableIntStateOf(0)
+    private var bookmarks by mutableStateOf(emptyList<BookmarkStore.Bookmark>())
+    private var search by mutableStateOf(SearchState())
+    private var text by mutableStateOf(TextSettingsState(1.4, ReadingTypeface.SERIF, LineSpacing.NORMAL, PageMargins.MEDIUM, false, 0))
+    private var positions: List<Locator> = emptyList()
 
     private val navigator: EpubNavigatorFragment?
         get() = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as? EpubNavigatorFragment
@@ -77,11 +89,16 @@ class EpubReaderActivity : AppCompatActivity() {
         }
         bookId = requested
         publication = pub
+        contents = tocEntries(pub)
         settings = AppSettings(this)
         store = BookShelfStore(this)
+        bookmarkStore = BookmarkStore(this)
         refreshPolicy = RefreshPolicy(settings.refreshInterval)
-        fontScale = settings.epubFontScale
-        publisherStyles = settings.epubPublisherStyles
+        text = TextSettingsState(
+            settings.epubFontScale, settings.epubTypeface, settings.epubLineSpacing, settings.epubMargins,
+            settings.epubPublisherStyles, settings.refreshInterval
+        )
+        bookmarks = bookmarkStore.list(bookId)
 
         val book = store.list().firstOrNull { it.id == bookId }
         val initialLocator = book?.locatorJson?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
@@ -98,7 +115,7 @@ class EpubReaderActivity : AppCompatActivity() {
         root.addView(container, match())
         chromeView = ComposeView(this).apply {
             isVisible = false
-            setContent { EinkTheme { ReaderChrome() } }
+            setContent { EinkTheme { ReaderChrome(chromeState(), Chrome(), TextControls()) } }
         }
         root.addView(chromeView, match())
         flashView = View(this).apply { setBackgroundColor(Color.BLACK); isVisible = false }
@@ -119,22 +136,36 @@ class EpubReaderActivity : AppCompatActivity() {
             }
         })
         lifecycleScope.launch {
-            nav.currentLocator.collect { locator -> onLocator(locator) }
+            positions = withContext(AppCoroutineConfig.io) { runCatching { publication.positions() }.getOrDefault(emptyList()) }
+            positionCount = positions.size
+        }
+        lifecycleScope.launch {
+            nav.currentLocator.collect { onLocator(it) }
         }
     }
 
-    private var lastHref: String? = null
-    private var lastPosition: Int? = null
+    private fun chromeState() = ReaderChromeState(
+        title = publication.metadata.title.orEmpty(),
+        chapter = locator?.let { chapterTitle(contents, it) },
+        position = locator?.locations?.position,
+        positionCount = positionCount,
+        progression = progression,
+        bookmarked = locator?.let { current -> bookmarks.any { BookmarkStore.samePage(it, current) } } == true,
+        panel = panel,
+        contents = contents,
+        bookmarks = bookmarks,
+        text = text,
+        search = search
+    )
 
-    private fun onLocator(locator: Locator) {
-        progression = locator.locations.totalProgression ?: progression
-        val href = locator.href.toString()
-        val position = locator.locations.position
-        val moved = lastHref != null && (href != lastHref || position != lastPosition)
-        lastHref = href
-        lastPosition = position
+    private fun onLocator(next: Locator) {
+        val previous = locator
+        locator = next
+        progression = next.locations.totalProgression ?: progression
+        val moved = previous != null &&
+            (next.href != previous.href || next.locations.position != previous.locations.position)
         if (moved && refreshPolicy.onPageTurn()) flash()
-        val json = locator.toJSON().toString()
+        val json = next.toJSON().toString()
         val value = progression
         lifecycleScope.launch(AppCoroutineConfig.io) {
             runCatching { store.updateProgress(bookId, json, value) }
@@ -156,54 +187,35 @@ class EpubReaderActivity : AppCompatActivity() {
     @VisibleForTesting
     internal fun setChrome(visible: Boolean) {
         chromeVisible = visible
-        if (!visible) showToc = false
+        if (!visible) panel = ReaderPanel.NONE
         chromeView.isVisible = visible
     }
 
     private fun preferences() = EpubPreferences(
-        fontSize = fontScale,
-        publisherStyles = publisherStyles,
+        fontFamily = when (text.typeface) {
+            ReadingTypeface.SERIF -> FontFamily.SERIF
+            ReadingTypeface.SANS -> FontFamily.SANS_SERIF
+            ReadingTypeface.BOOK -> null
+        },
+        fontSize = text.fontScale,
+        lineHeight = text.spacing.height,
+        pageMargins = text.margins.factor,
+        publisherStyles = text.publisherStyles,
         theme = Theme.LIGHT,
         scroll = false,
         // The A5X/A6X screens are wide enough in dp that Readium would show two columns; one reads better.
         spread = Spread.NEVER
     )
 
-    private fun applyPreferences() {
-        settings.epubFontScale = fontScale
-        settings.epubPublisherStyles = publisherStyles
+    private fun applyText(next: TextSettingsState) {
+        text = next
+        settings.epubFontScale = next.fontScale
+        settings.epubTypeface = next.typeface
+        settings.epubLineSpacing = next.spacing
+        settings.epubMargins = next.margins
+        settings.epubPublisherStyles = next.publisherStyles
         navigator?.submitPreferences(preferences())
         flash()
-    }
-
-    private fun go(link: Link) {
-        navigator?.go(link, animated = false)
-        setChrome(false)
-    }
-
-    @Composable
-    private fun ReaderChrome() {
-        ReaderChrome(
-            state = ReaderChromeState(
-                title = publication.metadata.title.orEmpty(),
-                contents = if (showToc) tocEntries(publication) else emptyList(),
-                showToc = showToc,
-                fontScale = fontScale,
-                publisherStyles = publisherStyles,
-                progression = progression
-            ),
-            actions = ReaderChromeActions(
-                onBack = ::finish,
-                onDismiss = { setChrome(false) },
-                onToggleContents = { showToc = !showToc },
-                onFontStep = { step ->
-                    fontScale = (fontScale + step * FONT_STEP).coerceIn(AppSettings.MIN_FONT, AppSettings.MAX_FONT)
-                    applyPreferences()
-                },
-                onToggleStyle = { publisherStyles = !publisherStyles; applyPreferences() },
-                onGo = ::go
-            )
-        )
     }
 
     private fun match() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -211,6 +223,67 @@ class EpubReaderActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing && ::bookId.isInitialized && ReaderSession.bookId == bookId) ReaderSession.close()
+    }
+
+    /** Navigation, bookmarks and search from the reader controls. */
+    private inner class Chrome : ReaderChromeActions {
+        override fun back() = finish()
+        override fun dismiss() = setChrome(false)
+        override fun openPanel(panel: ReaderPanel) { this@EpubReaderActivity.panel = panel }
+
+        override fun seek(fraction: Float) {
+            positions.getOrNull(positionIndex(fraction, positions.size))?.let(::goTo)
+        }
+
+        override fun goTo(link: Link) {
+            navigator?.go(link, animated = false)
+            setChrome(false)
+        }
+
+        override fun goTo(locator: Locator) {
+            navigator?.go(locator, animated = false)
+            setChrome(false)
+        }
+
+        override fun toggleBookmark() {
+            val current = locator ?: return
+            bookmarkStore.toggle(bookId, current, chapterTitle(contents, current) ?: publication.metadata.title.orEmpty())
+            bookmarks = bookmarkStore.list(bookId)
+        }
+
+        override fun removeBookmark(bookmark: BookmarkStore.Bookmark) {
+            bookmarkStore.remove(bookId, bookmark)
+            bookmarks = bookmarkStore.list(bookId)
+        }
+
+        override fun refreshNow() = flash()
+
+        override fun search(query: String) {
+            val clean = BookSearch.sanitize(query) ?: return
+            search = SearchState(query = clean, running = true)
+            lifecycleScope.launch {
+                val found = withContext(AppCoroutineConfig.io) {
+                    runCatching { BookSearch.run(publication, clean) }.getOrDefault(emptyList())
+                }
+                search = SearchState(query = clean, running = false, results = found, searched = true)
+            }
+        }
+    }
+
+    /** Text panel changes, saved as the defaults for every book. */
+    private inner class TextControls : TextActions {
+        override fun fontStep(delta: Int) = applyText(
+            text.copy(fontScale = (text.fontScale + delta * FONT_STEP).coerceIn(AppSettings.MIN_FONT, AppSettings.MAX_FONT))
+        )
+        override fun typeface(value: ReadingTypeface) = applyText(text.copy(typeface = value))
+        override fun lineSpacing(value: LineSpacing) = applyText(text.copy(spacing = value))
+        override fun margins(value: PageMargins) = applyText(text.copy(margins = value))
+        override fun publisherStyles(value: Boolean) = applyText(text.copy(publisherStyles = value))
+        override fun refreshInterval(value: Int) {
+            settings.refreshInterval = value
+            refreshPolicy.setInterval(value)
+            text = text.copy(refreshInterval = value)
+        }
     }
 
     companion object {

@@ -1,21 +1,43 @@
 # User guide
 
+The rail on the left goes to **Home**, **Books**, **Comics** and **Settings**. **Catalog** and **Sync** are marked *Next*. They arrive in a later version.
+
+## Home
+
+- **Continue reading** reopens the last book or comic you were reading and haven't finished.
+- Below it are your recent books and comics. **All books ›** and **All comics ›** open the full shelves.
+- The search button opens the Books shelf with search ready.
+
 ## Books
 
-- Tap **+** to add an EPUB. The book is copied into Vaachak, so it keeps opening even if you move the original file.
-- Tap a cover to read. Tap the left or right side of the page to turn pages. Tap the middle to show the controls.
-- The controls have **Contents**, **A− / A+** for text size, and **Book style / Vaachak style**, which switches between the publisher's styling and clean, consistent text.
-- Vaachak remembers your place in every book.
+- Tap **Add EPUB** to add a book from the Document folder. The book is copied into Vaachak, so it keeps opening even if you move the original file.
+- The chips filter the shelf: **Reading**, **All**, **Not started** and **Finished**.
+- The buttons at the top search by title or author, sort by recent, title or author, and switch between a grid and a list.
+- Each book's **⋮** menu has **Read** and **Remove from shelf**.
+
+### Reading a book
+
+- Tap the left or right side of the page to turn pages. Tap the middle to show the controls.
+- The top bar shows the chapter. It also has **search in book** and a **bookmark** button for the current page.
+- The bottom bar shows **Page X of Y**, how far you are and roughly how long is left. Drag the slider to jump.
+- **Contents** lists the chapters. **Bookmarks** lists your bookmarks, and you can remove them there. **Refresh** clears e-ink ghosting now.
+- **Text** sets the text size, font, line spacing and margins. It also switches between **Vaachak style** (clean, consistent text) and **Book style** (the publisher's styling), and sets how often the screen fully refreshes. These choices apply to every book.
 
 ## Comics
 
 - Tap **+** for a CBZ or CBR file, or **Import image folder** for a folder of pages.
 - Tap the page edges to turn pages, pinch to zoom, and double-tap to reset zoom. Tap the middle for controls.
-- The **⋯ / tune** menu changes layout per comic: left to right, manga (right to left), vertical pager, continuous or webtoon. It also sets the fit: whole page, fit width, or fill screen.
+- The page strip at the bottom jumps to any page.
+- **Layout** sets single page, vertical pager, continuous scroll or webtoon. **Direction** sets left to right or right to left (manga). **Fit** sets fit page, fit width or fill screen. These choices are saved for each comic. **Reset to my defaults** goes back to your Settings.
+- **Refresh** clears e-ink ghosting now.
 
 ## Settings
 
-- **Screen refresh**: how often Vaachak fully refreshes the screen to clear ghosting (every 3, 6 or 10 page turns, or off).
-- **Comics defaults**: the starting direction, layout and fit for comics that don't have their own setting.
+- **Reading**
+  - **Full screen refresh**: how often the screen fully refreshes (every 3, 6 or 10 page turns, or off).
+  - **Books**: the default font, spacing, margins and style.
+  - **Comics**: the starting layout, direction and fit.
+- **Language** lists the book languages that the language update will support: English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu. The app's own text stays in English.
+- **Library** shows how many books and comics are on this Supernote. Sync and catalogs are coming next.
 
 Vaachak for Supernote works fully offline. It has no internet access in this version.

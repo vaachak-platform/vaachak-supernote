@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToIndex
@@ -68,86 +70,70 @@ class ComicReaderCoverageUiTest {
         }
     }
 
-    @Test fun chromeShowsNavigationTitleAndBack() {
-        var previous = 0
-        var next = 0
-        var backed = false
+    private fun choose(button: String, choice: String) {
+        compose.onNodeWithText(button).performClick()
+        compose.onNodeWithTag("choice:$choice").performClick()
+    }
+
+    private fun recordingActions(calls: MutableList<String>) = ComicChromeActions(
+        onBack = { calls += "back" },
+        onSelect = { mode, fit -> calls += "$mode/$fit" },
+        onReset = { calls += "reset" },
+        onJump = { calls += "jump:$it" },
+        onRefresh = { calls += "refresh" }
+    )
+
+    @Test fun chromeShowsTitlePageStripRefreshAndBack() {
+        val calls = mutableListOf<String>()
         compose.setContent {
             MaterialTheme {
                 ComicReaderChrome(
-                    comic = comic, index = 1, pageCount = 3, vertical = false,
-                    modeMenu = false, onBack = { backed = true },
-                    onModeMenuChange = {}, onReadingDirection = {}, onVertical = {},
-                    onFitChange = {}, onPrevious = { previous++ }, onNext = { next++ },
-                    modifier = Modifier.fillMaxSize()
+                    comic = comic, index = 1, pageCount = 3, mode = ComicViewMode.PAGED_LTR, fit = ComicZoomFit.PAGE,
+                    actions = recordingActions(calls), modifier = Modifier.fillMaxSize()
                 )
             }
         }
         compose.onNodeWithText("A Fullscreen Comic").assertExists()
-        compose.onNodeWithText("2 / 3").assertExists()
-        compose.onNodeWithContentDescription("Previous comic page").performClick()
-        compose.onNodeWithContentDescription("Next comic page").performClick()
+        compose.onNodeWithText("Page 2 of 3").assertExists()
+        compose.onNodeWithContentDescription("Go to page 2").assertIsSelected()
+        compose.onNodeWithContentDescription("Go to page 3").performClick()
+        compose.onNodeWithText("Refresh").performClick()
         compose.onNodeWithContentDescription("Back to comics").performClick()
-        compose.runOnIdle {
-            assertEquals(1, previous)
-            assertEquals(1, next)
-            assertTrue(backed)
-        }
+        compose.runOnIdle { assertEquals(listOf("jump:2", "refresh", "back"), calls) }
     }
 
-    @Test fun chromeReadingOptionsDispatchEachChoice() {
-        var menu by mutableStateOf(false)
-        val directions = mutableListOf<Boolean>()
-        val fits = mutableListOf<ComicZoomFit>()
-        var vertical = 0
+    @Test fun chromeMenusDispatchEachChoice() {
+        val calls = mutableListOf<String>()
         compose.setContent {
             MaterialTheme {
                 ComicReaderChrome(
-                    comic = comic, index = 0, pageCount = 3, vertical = false,
-                    modeMenu = menu, onBack = {}, modifier = Modifier.fillMaxSize(),
-                    onModeMenuChange = { menu = it },
-                    onReadingDirection = { directions += it; menu = false },
-                    onVertical = { vertical++; menu = false },
-                    onFitChange = { fits += it; menu = false },
-                    onPrevious = {}, onNext = {}
+                    comic = comic, index = 0, pageCount = 3, mode = ComicViewMode.PAGED_RTL, fit = ComicZoomFit.WIDTH,
+                    actions = recordingActions(calls), modifier = Modifier.fillMaxSize()
                 )
             }
         }
-        for (choice in listOf(
-            "Pages · Left to right", "Manga · Right to left", "Continuous vertical scroll",
-            "Fit page · no cropping", "Fit width · pan taller pages",
-            "Fill screen · cropped, pannable"
-        )) {
-            compose.onNodeWithContentDescription("Comic reading and zoom options").performClick()
-            compose.onNodeWithText(choice).performClick()
-        }
+        compose.onNodeWithText("Layout").performClick()
+        compose.onNodeWithTag("choice:Single page").assertExists()
+        compose.onNodeWithContentDescription("Selected").assertExists()
+        compose.onNodeWithTag("choice:Vertical pager").performClick()
+        choose("Layout", "Continuous scroll")
+        choose("Layout", "Webtoon")
+        choose("Layout", "Single page")
+        choose("Direction", "Left to right")
+        choose("Direction", "Right to left (manga)")
+        choose("Fit", "Fit page")
+        choose("Fit", "Fill screen")
+        compose.onNodeWithText("Layout").performClick()
+        compose.onNodeWithText("Reset to my defaults").performClick()
         compose.runOnIdle {
-            assertEquals(listOf(false, true), directions)
-            assertEquals(listOf(ComicZoomFit.PAGE, ComicZoomFit.WIDTH, ComicZoomFit.FILL), fits)
-            assertEquals(1, vertical)
-            assertFalse(menu)
+            assertEquals(
+                listOf(
+                    "VERTICAL_PAGER/WIDTH", "CONTINUOUS_VERTICAL/WIDTH", "WEBTOON/WIDTH", "PAGED_LTR/WIDTH",
+                    "PAGED_LTR/WIDTH", "PAGED_RTL/WIDTH", "PAGED_RTL/PAGE", "PAGED_RTL/FILL", "reset"
+                ),
+                calls
+            )
         }
-    }
-
-    @Test fun newReaderModeAndResetActionsAreReachable() {
-        var menu by mutableStateOf(false)
-        val actions = mutableListOf<String>()
-        compose.setContent {
-            MaterialTheme {
-                ComicReaderChrome(comic = comic, index = 1, pageCount = 3, vertical = false,
-                    modeMenu = menu, onBack = {}, modifier = Modifier.fillMaxSize(),
-                    onModeMenuChange = { menu = it }, onReadingDirection = {}, onVertical = {},
-                    onFitChange = {}, onPrevious = {}, onNext = {},
-                    onVerticalPager = { actions += "pager"; menu = false },
-                    onWebtoon = { actions += "webtoon"; menu = false },
-                    onReset = { actions += "reset"; menu = false })
-            }
-        }
-        for (choice in listOf("Vertical pager", "Webtoon", "Reset to global defaults")) {
-            compose.onNodeWithContentDescription("Comic reading and zoom options").performClick()
-            compose.onNodeWithText(choice).performClick()
-        }
-        compose.runOnIdle { assertEquals(listOf("pager", "webtoon", "reset"), actions) }
     }
 
     @Test fun realReaderChangesModeFitAndResetsOverride() {
@@ -165,23 +151,20 @@ class ComicReaderCoverageUiTest {
         compose.onNodeWithContentDescription("Comic page image; pinch to zoom, double tap to magnify")
             .performTouchInput { click(center) }
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithContentDescription("Comic reading and zoom options").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription("Back to comics").fetchSemanticsNodes().isNotEmpty()
         }
-        fun select(label: String) {
-            compose.onNodeWithContentDescription("Comic reading and zoom options").performClick()
-            compose.onNodeWithText(label).performClick()
-        }
-        select("Pages · Left to right")
-        select("Manga · Right to left")
-        select("Vertical pager")
-        select("Fit width · pan taller pages")
-        select("Continuous vertical scroll")
-        select("Webtoon")
+        choose("Direction", "Left to right")
+        choose("Direction", "Right to left (manga)")
+        choose("Layout", "Vertical pager")
+        choose("Fit", "Fit width")
+        choose("Layout", "Continuous scroll")
+        choose("Layout", "Webtoon")
         compose.waitUntil(20_000) {
             compose.onAllNodesWithContentDescription("Webtoon page 1").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Next comic page").assertIsNotEnabled()
-        select("Reset to global defaults")
+        compose.onNodeWithContentDescription("Go to page 1").assertDoesNotExist()
+        compose.onNodeWithText("Layout").performClick()
+        compose.onNodeWithText("Reset to my defaults").performClick()
         awaitPage()
         compose.runOnIdle {
             assertEquals(listOf(
@@ -221,20 +204,39 @@ class ComicReaderCoverageUiTest {
         compose.runOnIdle { assertEquals(2, previous); assertEquals(2, next); assertEquals(1, toggles) }
     }
 
-    @Test fun verticalChromeHasNoPageTurnAndEmptyChromeIsLoading() {
+    @Test fun comicChromeSkipsUnchangedPartsOnRecomposition() {
+        var tick by mutableStateOf(0)
+        var index by mutableStateOf(0)
+        var mode by mutableStateOf(ComicViewMode.PAGED_LTR)
+        val actions = recordingActions(mutableListOf())
+        compose.setContent {
+            MaterialTheme {
+                if (tick >= 0) ComicReaderChrome(comic, index, 3, mode, ComicZoomFit.PAGE, actions, Modifier.fillMaxSize())
+            }
+        }
+        for (next in listOf(ComicViewMode.PAGED_RTL, ComicViewMode.WEBTOON, ComicViewMode.PAGED_LTR)) {
+            tick++
+            compose.waitForIdle()
+            index = (index + 1) % 3
+            compose.waitForIdle()
+            mode = next
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Page 1 of 3").assertExists()
+    }
+
+    @Test fun verticalChromeHasNoPageStripAndEmptyChromeIsLoading() {
         compose.setContent {
             MaterialTheme {
                 ComicReaderChrome(
-                    comic = comic, index = 0, pageCount = 0, vertical = true,
-                    modeMenu = false, onBack = {}, onModeMenuChange = {},
-                    onReadingDirection = {}, onVertical = {}, onFitChange = {},
-                    onPrevious = {}, onNext = {}, modifier = Modifier.fillMaxSize()
+                    comic = comic, index = 0, pageCount = 0, mode = ComicViewMode.WEBTOON, fit = ComicZoomFit.PAGE,
+                    actions = recordingActions(mutableListOf()), modifier = Modifier.fillMaxSize()
                 )
             }
         }
         compose.onNodeWithText("Loading…").assertExists()
-        compose.onNodeWithContentDescription("Previous comic page").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Next comic page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Go to page 1").assertDoesNotExist()
+        compose.onNodeWithText("Webtoon").assertExists()
     }
 
     @Test fun tapToTurnRespectsLeftToRightAndCenterChrome() {
@@ -335,10 +337,9 @@ class ComicReaderCoverageUiTest {
         compose.onNodeWithContentDescription("Comic page image; pinch to zoom, double tap to magnify")
             .performTouchInput { click(center) }
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Page 1 of 3").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("1 / 3").assertExists()
-        compose.onNodeWithContentDescription("Next comic page").performClick()
+        compose.onNodeWithContentDescription("Go to page 2").performClick()
         compose.runOnIdle { assertEquals(listOf(1), changed) }
     }
 
@@ -424,7 +425,7 @@ class ComicReaderCoverageUiTest {
         ).onFirst().performTouchInput { click(center) }
 
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("2 / 3")
+            compose.onAllNodesWithText("Page 2 of 3")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -435,7 +436,7 @@ class ComicReaderCoverageUiTest {
         compose.onNode(hasScrollAction()).performScrollToIndex(0)
 
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("1 / 3")
+            compose.onAllNodesWithText("Page 1 of 3")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -477,12 +478,12 @@ class ComicReaderCoverageUiTest {
         ).onFirst().performTouchInput { click(center) }
 
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("3 / 3")
+            compose.onAllNodesWithText("Page 3 of 3")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
-        compose.onNodeWithContentDescription("Next comic page")
-            .assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Go to page 1")
+            .assertDoesNotExist()
 
         compose.runOnIdle {
             assertTrue(changed.isEmpty())
@@ -491,7 +492,7 @@ class ComicReaderCoverageUiTest {
         compose.onNode(hasScrollAction()).performScrollToIndex(0)
 
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("1 / 3")
+            compose.onAllNodesWithText("Page 1 of 3")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -547,11 +548,10 @@ class ComicReaderCoverageUiTest {
             "Comic page image; pinch to zoom, double tap to magnify"
         ).onFirst().performTouchInput { click(center) }
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithContentDescription("Next comic page")
+            compose.onAllNodesWithContentDescription("Back to comics")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("Next comic page").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Previous comic page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Go to page 1").assertDoesNotExist()
     }
 
     @Test fun disabledTapToTurnShowsChromeInLeftAndRightZones() {

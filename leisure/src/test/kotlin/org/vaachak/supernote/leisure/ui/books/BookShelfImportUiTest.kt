@@ -67,7 +67,7 @@ class BookShelfImportUiTest {
         picker.result = null
         compose.onNodeWithContentDescription("Add EPUB book").performClick()
         compose.waitForIdle()
-        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Books: 0").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("0 books on this Supernote").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, picker.launches)
     }
 

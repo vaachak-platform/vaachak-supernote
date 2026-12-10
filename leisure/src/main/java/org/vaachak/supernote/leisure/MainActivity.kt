@@ -4,17 +4,10 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,10 +25,13 @@ import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.reader.EpubOpener
 import org.vaachak.supernote.leisure.reader.EpubReaderActivity
 import org.vaachak.supernote.leisure.reader.ReaderSession
+import org.vaachak.supernote.leisure.ui.AppRail
+import org.vaachak.supernote.leisure.ui.Section
 import org.vaachak.supernote.leisure.ui.books.BookShelfScreen
 import org.vaachak.supernote.leisure.ui.books.BookShelfStore
 import org.vaachak.supernote.leisure.ui.comics.ComicReaderScreen
 import org.vaachak.supernote.leisure.ui.comics.ComicShelfScreen
+import org.vaachak.supernote.leisure.ui.home.HomeScreen
 import org.vaachak.supernote.leisure.ui.settings.SettingsScreen
 
 /** Single local shelf; the comic store keeps the "vault" API from Leisure Vaachak with one fixed vault. */
@@ -54,7 +49,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             EinkTheme {
                 Surface(Modifier.fillMaxSize(), color = Color.White) {
-                    var tab by rememberSaveable { mutableIntStateOf(0) }
+                    var section by rememberSaveable { mutableStateOf(Section.HOME) }
+                    var searchBooks by rememberSaveable { mutableStateOf(false) }
                     var openComicId by rememberSaveable { mutableStateOf<String?>(null) }
                     val comicId = openComicId
                     if (comicId != null) {
@@ -66,31 +62,24 @@ class MainActivity : ComponentActivity() {
                             onBack = { openComicId = null }
                         )
                     } else {
-                        Column(Modifier.fillMaxSize()) {
-                            TabRow(
-                                selectedTabIndex = tab,
-                                containerColor = Color.White,
-                                contentColor = Color.Black,
-                                indicator = { positions ->
-                                    TabRowDefaults.SecondaryIndicator(
-                                        Modifier.tabIndicatorOffset(positions[tab]), height = 4.dp, color = Color.Black
-                                    )
-                                }
-                            ) {
-                                listOf("Books", "Comics", "Settings").forEachIndexed { index, label ->
-                                    Tab(selected = tab == index, onClick = { tab = index },
-                                        modifier = Modifier.height(56.dp),
-                                        text = { Text(label, style = MaterialTheme.typography.titleMedium) })
-                                }
-                            }
-                            HorizontalDivider(color = Color.Black)
-                            when (tab) {
-                                0 -> BookShelfScreen(onOpen = ::openBook, refreshKey = shelfRefresh, modifier = Modifier.weight(1f))
-                                1 -> ComicShelfScreen(
-                                    vaultId = LOCAL_VAULT, isEink = isEink,
-                                    onOpenComic = { openComicId = it }, modifier = Modifier.weight(1f)
+                        Row(Modifier.fillMaxSize()) {
+                            AppRail(selected = section, onSelect = { section = it; searchBooks = false })
+                            val content = Modifier.weight(1f).fillMaxHeight()
+                            when (section) {
+                                Section.HOME -> HomeScreen(
+                                    vaultId = LOCAL_VAULT, refreshKey = shelfRefresh,
+                                    onOpenBook = ::openBook, onOpenComic = { openComicId = it },
+                                    onGo = { section = it },
+                                    onSearch = { searchBooks = true; section = Section.BOOKS },
+                                    modifier = content
                                 )
-                                else -> SettingsScreen(settings, BuildConfig.VERSION_NAME, Modifier.weight(1f))
+                                Section.BOOKS -> BookShelfScreen(
+                                    onOpen = ::openBook, refreshKey = shelfRefresh, modifier = content, startWithSearch = searchBooks
+                                )
+                                Section.COMICS -> ComicShelfScreen(
+                                    vaultId = LOCAL_VAULT, isEink = isEink, onOpenComic = { openComicId = it }, modifier = content
+                                )
+                                else -> SettingsScreen(settings, BuildConfig.VERSION_NAME, content, LOCAL_VAULT)
                             }
                         }
                     }

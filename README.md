@@ -19,8 +19,9 @@ Part of the [Vaachak Platform](https://github.com/vaachak-platform), alongside [
 
 | Area | Features |
 | --- | --- |
-| Books | EPUB import (copied into app storage), cover shelf, reading progress, table of contents, font size, book or Vaachak styling |
-| Comics | CBZ / CBR and image-folder import; left-to-right, manga right-to-left, vertical pager, continuous and webtoon layouts; zoom; per-title view settings |
+| Home | Continue reading, recent books and comics, left navigation rail |
+| Books | EPUB import (copied into app storage); shelf with Reading / Not started / Finished filters, search, sort, grid or list; page count and time left; contents, bookmarks and full-text search; text size, font, spacing, margins, book or Vaachak styling |
+| Comics | CBZ / CBR and image-folder import; left-to-right, manga right-to-left, vertical pager, continuous and webtoon layouts; zoom; page strip; per-title view settings |
 | E-ink | Pure black-on-white UI, no page-turn animation, optional black flash every N page turns to clear ghosting |
 | Privacy | Fully offline. The app does not request the INTERNET permission |
 
