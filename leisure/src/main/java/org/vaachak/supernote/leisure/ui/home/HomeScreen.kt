@@ -131,7 +131,7 @@ private fun ResumeCard(
     }
     EinkCard(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            CoverTile(key = "resume-$title", title = title, description = "Cover of $title", load = load,
+            CoverTile(resumeId(title), title = title, description = "Cover of $title", load = load,
                 onClick = open, modifier = Modifier.width(150.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 EinkSectionTitle("Continue reading")
@@ -178,3 +178,5 @@ private fun EmptyHome(onGo: (Section) -> Unit) {
         }
     }
 }
+
+private fun resumeId(title: String) = "resume-$title"

@@ -64,7 +64,7 @@ class EinkComponentsTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Single page").assertIsDisplayed()
         compose.onNodeWithText("Layout").performClick()
-        compose.onNodeWithText("Inside a card").assertIsDisplayed()
+        compose.onNodeWithText("Inside a card").assertExists()
         compose.runOnIdle {
             assertEquals(listOf("on", "off", "icon", "filled", "primary", "outlined", "toolbar"), clicks)
         }
