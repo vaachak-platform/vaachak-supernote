@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -154,10 +152,12 @@ class ReleaseScreenshots {
 
     private fun shot(name: String) {
         compose.waitForIdle()
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        // Software-draw the window: Compose's captureToImage waits on a hardware frame Robolectric never sends.
+        val root = context.window.decorView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        compose.runOnIdle { root.draw(Canvas(bitmap)) }
         val file = File(out, "$name.png")
         file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it)) }
-        // Robolectric leaves out the status bar, so the height is a little short of the screen's.
         val fullSize = bitmap.width == A5X_WIDTH && bitmap.height > A5X_HEIGHT * MIN_HEIGHT_SHARE
         assertTrue("$name is ${bitmap.width} x ${bitmap.height}", fullSize)
     }
