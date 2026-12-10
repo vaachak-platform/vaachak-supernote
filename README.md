@@ -1,5 +1,16 @@
 # Vaachak for Supernote (वाचक)
 
+[![Android CI](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/android.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/android.yml)
+[![Lint & Static Analysis](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/lint.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/lint.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=vaachak-platform_vaachak-supernote&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=vaachak-platform_vaachak-supernote)
+[![CodeQL Security Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml)
+[![OWASP MobSF Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml)
+[![Releases](https://img.shields.io/github/v/release/vaachak-platform/vaachak-supernote?label=Releases)](https://github.com/vaachak-platform/vaachak-supernote/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: Android 8.1+](https://img.shields.io/badge/Platform-Android_8.1+-green.svg)](docs/INSTALL_INSTRUCTIONS.md)
+[![Device: Supernote](https://img.shields.io/badge/Device-Supernote_A5X_·_A6X_·_Nomad_·_Manta-black.svg)](ARCHITECTURE.md)
+[![Target: E-Ink](https://img.shields.io/badge/Optimized_for-E--Ink-black.svg)](ARCHITECTURE.md)
+
 Offline-first Vaachak reading apps for Supernote e-ink tablets. Built for the **A5X / A6X on Android 8.1 (API 27)**, and works on newer Supernote models too.
 
 Part of the [Vaachak Platform](https://github.com/vaachak-platform), alongside [Leisure Vaachak](https://github.com/vaachak-platform/vaachak-mobile) for Android 11+, [Vaachak Study](https://github.com/vaachak-platform/vaachak-study) and [Vaachak OS](https://github.com/vaachak-platform/vaachak-os).
@@ -25,9 +36,7 @@ The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to i
 
 ## Install on a Supernote
 
-1. Download the APK from the latest CI run (artifact `vaachak-supernote-debug-apk`) or a release.
-2. Copy it to the Supernote's `EXPORT` or `Document` folder over USB or Supernote Partner/Browse & Access.
-3. Install it the way your firmware allows sideloading (opening the APK from the file manager, or `adb install` where developer access is available). The exact steps differ by Supernote firmware version.
+See [installation](docs/INSTALL_INSTRUCTIONS.md). Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
 
 ## Build
 
@@ -38,7 +47,13 @@ Requires JDK 21 and the Android SDK.
 ./gradlew testDebugUnitTest
 ```
 
-`minSdk` is 27 and lint treats `NewApi` as an error, so nothing newer than Android 8.1 can be called without a version check.
+`minSdk` is 27 and lint treats `NewApi` as an error, so nothing newer than Android 8.1 can be called without a version check. Also run `./gradlew detekt` and `./gradlew :core:lintDebug :leisure:lintDebug` before pushing; see [contributing](CONTRIBUTING.md).
+
+## Documentation
+
+- [User guide](docs/USER_GUIDE.md) and [installation](docs/INSTALL_INSTRUCTIONS.md)
+- [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
+- [Contributing](CONTRIBUTING.md), [quality gates](docs/QUALITY_GATES.md) and [release signing](docs/RELEASE_SIGNING.md)
 
 ## License
 

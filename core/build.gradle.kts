@@ -12,6 +12,10 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
 
+    buildTypes {
+        debug { enableUnitTestCoverage = true }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
@@ -29,6 +33,9 @@ android {
     lint {
         // Fail the build if anything newer than Android 8.1 is called without a version check.
         error += "NewApi"
+        abortOnError = true
+        xmlReport = true
+        sarifReport = true
     }
 }
 

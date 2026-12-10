@@ -41,25 +41,26 @@ class BookShelfStore(private val context: Context) {
     @Synchronized
     fun importBook(uri: Uri, readMetadata: (epub: File, cover: File) -> Pair<String?, String?>): Book {
         val displayName = displayName(uri)
-        if (!displayName.lowercase(Locale.ROOT).endsWith(".epub")) throw IOException("Choose an .epub file")
+        check(displayName.lowercase(Locale.ROOT).endsWith(".epub")) { "Choose an .epub file" }
         val dir = directory().apply { mkdirs() }
         val staged = File.createTempFile("import-", ".part", dir)
         try {
             val hash = resolver.openInputStream(uri)?.use { input ->
                 staged.outputStream().use { output -> ComicFileFingerprint.calculate(input, output) }
             } ?: throw IOException("Could not read the selected book")
-            if (!isZip(staged)) throw IOException("File is not an EPUB")
+            check(isZip(staged)) { "File is not an EPUB" }
             val existing = list()
-            existing.firstOrNull { it.id == hash }?.let { throw IOException("'${it.title}' is already on your shelf") }
+            val duplicate = existing.firstOrNull { it.id == hash }
+            check(duplicate == null) { "'${duplicate?.title}' is already on your shelf" }
             val target = File(dir, "$hash.epub")
-            if (!staged.renameTo(target)) throw IOException("Could not save the book")
+            check(staged.renameTo(target)) { "Could not save the book" }
             val (title, author) = runCatching { readMetadata(target, File(dir, "$hash.cover.png")) }
                 .getOrDefault(null to null)
             val book = Book(
                 id = hash,
-                title = title?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+                title = title?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TEXT)
                     ?: displayName.substringBeforeLast('.').ifBlank { "Untitled" },
-                author = author?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+                author = author?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TEXT),
                 fileName = target.name
             )
             save(existing + book)
@@ -100,13 +101,14 @@ class BookShelfStore(private val context: Context) {
     }
 
     private fun isZip(file: File): Boolean = file.inputStream().use { input ->
-        val header = ByteArray(4)
-        input.read(header) == 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
-            header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+        val header = ByteArray(ZIP_MAGIC.size)
+        input.read(header) == header.size && header.contentEquals(ZIP_MAGIC)
     }
 
     companion object {
         private const val KEY = "books"
+        private const val MAX_TEXT = 200
+        private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 
         internal fun encode(books: List<Book>): String = JSONArray().apply {
             books.forEach { b ->

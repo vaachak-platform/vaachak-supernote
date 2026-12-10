@@ -4,6 +4,14 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Release signing is local only: values come from ~/.gradle/gradle.properties or the
+// interactive release script, never from CI. See docs/RELEASE_SIGNING.md.
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any { task ->
+    task.lowercase().let { "release" in it || "bundle" in it }
+}
+fun signingValue(name: String): String? =
+    System.getenv("ORG_GRADLE_PROJECT_$name") ?: providers.gradleProperty(name).orNull
+
 android {
     namespace = "org.vaachak.supernote.leisure"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -16,17 +24,35 @@ android {
         versionName = libs.versions.app.versionName.get()
     }
 
+    val releaseSigning = if (isReleaseTaskRequested) {
+        signingConfigs.create("release") {
+            val keystore = file(signingValue("VAACHAK_KEYSTORE_FILE") ?: "vaachak-key.jks")
+            if (!keystore.exists()) throw GradleException("Missing release keystore: ${keystore.absolutePath}")
+            storeFile = keystore
+            storeType = if (keystore.extension.lowercase() in setOf("p12", "pfx", "pkcs12")) "PKCS12" else "JKS"
+            storePassword = signingValue("VAACHAK_KEYSTORE_PASSWORD") ?: throw GradleException("Missing VAACHAK_KEYSTORE_PASSWORD")
+            keyAlias = signingValue("VAACHAK_KEY_ALIAS") ?: throw GradleException("Missing VAACHAK_KEY_ALIAS")
+            keyPassword = signingValue("VAACHAK_KEY_PASSWORD") ?: throw GradleException("Missing VAACHAK_KEY_PASSWORD")
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            enableUnitTestCoverage = true
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            isDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (releaseSigning != null) signingConfig = releaseSigning
         }
     }
+
 
     buildFeatures {
         compose = true
@@ -51,6 +77,9 @@ android {
 
     lint {
         error += "NewApi"
+        abortOnError = true
+        xmlReport = true
+        sarifReport = true
     }
 
     applicationVariants.all {

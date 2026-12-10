@@ -49,12 +49,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.vaachak.supernote.core.common.AppCoroutineConfig
 import org.vaachak.supernote.leisure.reader.EpubOpener
+
+private const val IMPORT_FAILED = "The book could not be imported."
 
 /** EPUB shelf: import from the Supernote's storage, open, remove. */
 @Composable
@@ -79,8 +81,13 @@ fun BookShelfScreen(onOpen: (BookShelfStore.Book) -> Unit, refreshKey: Int, modi
                 }
                 books = BookShelfStore.ordered(store.list())
                 message = "Added ${book.title}"
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (e: Exception) { message = e.message ?: "The book could not be imported." }
+            } catch (e: IOException) {
+                message = e.message ?: IMPORT_FAILED
+            } catch (e: IllegalStateException) {
+                message = e.message ?: IMPORT_FAILED
+            } catch (_: SecurityException) {
+                message = "Vaachak was not allowed to read that file."
+            }
             finally { busy = false }
         }
     }

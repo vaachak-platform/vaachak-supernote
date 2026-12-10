@@ -1,6 +1,47 @@
+import io.gitlab.arturbosch.detekt.extensions.DetektExtension
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.compose.compiler) apply false
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.sonarqube)
+}
+
+val appVersionName = libs.versions.app.versionName.get()
+version = appVersionName
+
+// detekt runs on every module's main and test sources. The baseline lists findings in code
+// carried over from Leisure Vaachak (mostly the comic engine); new code must not add to it.
+subprojects {
+    apply(plugin = "io.gitlab.arturbosch.detekt")
+    extensions.configure<DetektExtension> {
+        buildUponDefaultConfig = true
+        allRules = false
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        baseline = rootProject.file("config/detekt/baseline.xml")
+        source.setFrom("src/main/java", "src/main/kotlin", "src/test/java", "src/test/kotlin")
+    }
+}
+
+sonar {
+    properties {
+        property("sonar.projectKey", "vaachak-platform_vaachak-supernote")
+        property("sonar.organization", "vaachak-platform")
+        property("sonar.host.url", "https://sonarcloud.io")
+        property("sonar.projectVersion", appVersionName)
+        property(
+            "sonar.exclusions",
+            listOf(
+                "**/build/**",
+                "**/R.class",
+                "**/R$*.class",
+                "**/BuildConfig.*",
+                "**/src/main/res/**/*.webp",
+                "**/src/main/res/**/*.png"
+            ).joinToString(",")
+        )
+        property("sonar.coverage.exclusions", "**/*ComposableSingletons*.*")
+    }
 }

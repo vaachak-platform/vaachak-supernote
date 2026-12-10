@@ -39,11 +39,11 @@ object SupernotePanel {
             call.invoke(service)
             true
         } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "Full refresh unavailable: ${e.javaClass.simpleName}")
+            Log.w(TAG, "Full refresh unavailable", e)
             unavailable = true
             false
         } catch (e: SecurityException) {
-            Log.w(TAG, "Full refresh not permitted")
+            Log.w(TAG, "Full refresh not permitted", e)
             unavailable = true
             false
         }

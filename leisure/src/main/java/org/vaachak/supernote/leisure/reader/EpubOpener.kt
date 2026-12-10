@@ -29,14 +29,19 @@ class EpubOpener(context: Context) {
         try {
             runCatching {
                 publication.cover()?.let { cover ->
-                    val scaled = scale(cover, 420)
-                    coverTarget.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    val scaled = scale(cover, COVER_HEIGHT)
+                    coverTarget.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }
                 }
             }
             return publication.metadata.title to publication.metadata.authors.firstOrNull()?.name
         } finally {
             publication.close()
         }
+    }
+
+    private companion object {
+        const val COVER_HEIGHT = 420
+        const val PNG_QUALITY = 100
     }
 
     private fun scale(bitmap: Bitmap, maxHeight: Int): Bitmap {

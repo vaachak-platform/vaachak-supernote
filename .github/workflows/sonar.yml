@@ -1,0 +1,81 @@
+name: SonarCloud Analysis
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  pull_request:
+    branches: ["main"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Build, test and analyze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Lint, static analysis and unit-test coverage
+        run: |
+          ./gradlew detekt \
+            :core:lintDebug :leisure:lintDebug \
+            :core:createDebugUnitTestCoverageReport \
+            :leisure:createDebugUnitTestCoverageReport \
+            --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
+
+      # The secret is not passed to pull requests from forks; skip instead of failing them.
+      - name: Run SonarCloud analysis and quality gate
+        if: env.SONAR_TOKEN != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew sonar \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.qualitygate.timeout=300 \
+            -Dsonar.coverage.jacoco.xmlReportPaths="$GITHUB_WORKSPACE/core/build/reports/coverage/test/debug/report.xml,$GITHUB_WORKSPACE/leisure/build/reports/coverage/test/debug/report.xml" \
+            -Dsonar.androidLint.reportPaths="$GITHUB_WORKSPACE/core/build/reports/lint-results-debug.xml,$GITHUB_WORKSPACE/leisure/build/reports/lint-results-debug.xml" \
+            --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
+
+      - name: Explain skipped analysis
+        if: env.SONAR_TOKEN == ''
+        run: echo "::warning::SONAR_TOKEN is not set for this repository, so SonarCloud analysis was skipped."
+
+      - name: Upload coverage and lint reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sonar-reports
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            **/build/reports/coverage/**
+            **/build/reports/lint-results-*.xml
+            **/build/test-results/**

@@ -43,8 +43,13 @@ fun SettingsScreen(settings: AppSettings, versionName: String, modifier: Modifie
         }
         HorizontalDivider()
         Section("Comics: default reading direction")
-        Choices(listOf(ComicReadingDirection.LEFT_TO_RIGHT to "Left to right", ComicReadingDirection.RIGHT_TO_LEFT to "Manga (right to left)"),
-            comic.readingDirection) { updateComic(comic.copy(readingDirection = it)) }
+        Choices(
+            listOf(
+                ComicReadingDirection.LEFT_TO_RIGHT to "Left to right",
+                ComicReadingDirection.RIGHT_TO_LEFT to "Manga (right to left)"
+            ),
+            comic.readingDirection
+        ) { updateComic(comic.copy(readingDirection = it)) }
         Section("Comics: default layout")
         Choices(listOf(ComicReadingMode.SINGLE_PAGE to "Single page", ComicReadingMode.VERTICAL_PAGER to "Vertical pager",
             ComicReadingMode.VERTICAL_SCROLL to "Continuous", ComicReadingMode.WEBTOON to "Webtoon"),
@@ -56,8 +61,8 @@ fun SettingsScreen(settings: AppSettings, versionName: String, modifier: Modifie
         HorizontalDivider()
         Section("About")
         Text("Vaachak for Supernote $versionName", style = MaterialTheme.typography.bodyMedium)
-        Text("Device: ${EinkDevice.vendor().name.lowercase().replaceFirstChar { it.uppercase() }} · Android ${android.os.Build.VERSION.RELEASE}",
-            style = MaterialTheme.typography.bodySmall)
+        val vendor = EinkDevice.vendor().name.lowercase().replaceFirstChar { it.uppercase() }
+        Text("Device: $vendor · Android ${android.os.Build.VERSION.RELEASE}", style = MaterialTheme.typography.bodySmall)
         Text("Everything stays on this device. Sync and catalogs are planned for a later version.",
             style = MaterialTheme.typography.bodySmall)
     }
