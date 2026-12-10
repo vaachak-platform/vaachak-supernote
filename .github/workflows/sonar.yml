@@ -110,6 +110,20 @@ jobs:
           curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/measures/component_tree?component=vaachak-platform_vaachak-supernote&${query#projectKey=vaachak-platform_vaachak-supernote&}&qualifiers=FIL&metricKeys=new_uncovered_lines,new_coverage&ps=500" \
             | jq -r '[.components[] | {path, u: ((.measures[] | select(.metric == "new_uncovered_lines") | (.period.value // .periods[0].value // "0")) | tonumber), c: ((.measures[] | select(.metric == "new_coverage") | (.period.value // .periods[0].value // "-")))}] | sort_by(-.u) | .[:20][] | "\(.path)\t\(.u)\t\(.c)"' \
             | tee -a "$GITHUB_STEP_SUMMARY" || true
+          # Uncovered branch conditions count against the gate too. List them per file, then the
+          # exact new lines with missed lines or conditions in the five files that miss the most.
+          echo "Missed new conditions (file, uncovered conditions, conditions to cover, lines to cover):"
+          tree=$(curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/measures/component_tree?component=vaachak-platform_vaachak-supernote&${query#projectKey=vaachak-platform_vaachak-supernote&}&qualifiers=FIL&metricKeys=new_uncovered_lines,new_uncovered_conditions,new_conditions_to_cover,new_lines_to_cover&ps=500" || echo '{"components":[]}')
+          echo "$tree" | jq -r 'def m($k): ((.measures[] | select(.metric == $k) | (.period.value // .periods[0].value // "0")) // "0") | tonumber;
+            [.components[] | {key, path, uc: m("new_uncovered_conditions"), ul: m("new_uncovered_lines"), c: m("new_conditions_to_cover"), l: m("new_lines_to_cover")}]
+            | sort_by(-(.uc + .ul)) | .[:20][] | "\(.path)\t\(.uc)\t\(.c)\t\(.l)"' || true
+          for key in $(echo "$tree" | jq -r 'def m($k): ((.measures[] | select(.metric == $k) | (.period.value // .periods[0].value // "0")) // "0") | tonumber;
+            [.components[] | {key, n: (m("new_uncovered_conditions") + m("new_uncovered_lines"))}] | sort_by(-.n) | .[:5][] | select(.n > 0) | .key'); do
+            echo "== $key"
+            curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/sources/lines?key=$key&${query#projectKey=vaachak-platform_vaachak-supernote&}" \
+              | jq -r '.sources[] | select(.isNew == true) | select((.lineHits? == 0) or ((.conditions // 0) > (.coveredConditions // 0)))
+                | "\(.line)\thits=\(.lineHits // "-")\tconditions=\(.coveredConditions // 0)/\(.conditions // 0)\t\(.code | gsub("<[^>]*>"; "") | .[0:110])"' || true
+          done
 
       - name: Explain skipped analysis
         if: env.SONAR_TOKEN == ''
