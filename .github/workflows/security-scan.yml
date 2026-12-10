@@ -35,7 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run MobSFScan
-        uses: MobSF/mobsfscan@ec2927a8cfab6626a67f26b223be3aba52a34b70 # main
+        uses: MobSF/mobsfscan@27ff864318c5e3bf122295ad2553b441a948a3e3 # main
         continue-on-error: true
         with:
           args: ". --sarif --output mobsfscan-results.sarif --type android"
