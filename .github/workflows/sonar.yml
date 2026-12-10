@@ -88,6 +88,10 @@ jobs:
           curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/qualitygates/project_status?$query" \
             | jq -r '.projectStatus.status as $s | "Quality gate: \($s)", (.projectStatus.conditions[] | "\(.status)\t\(.metricKey)\tactual=\(.actualValue)\t\(.comparator) \(.errorThreshold)")' \
             | tee -a "$GITHUB_STEP_SUMMARY"
+          # Bugs and vulnerabilities drive the reliability and security ratings.
+          curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/issues/search?componentKeys=vaachak-platform_vaachak-supernote&${query#projectKey=vaachak-platform_vaachak-supernote&}&resolved=false&types=BUG,VULNERABILITY&ps=100" \
+            | jq -r '.issues[] | "\(.type)\t\(.severity)\t\(.component | sub("^[^:]*:"; "")):\(.line)\t\(.rule)\t\(.message)"' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Explain skipped analysis
         if: env.SONAR_TOKEN == ''
