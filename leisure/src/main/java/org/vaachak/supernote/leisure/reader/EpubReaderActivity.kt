@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentContainerView
-import androidx.fragment.app.commit
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -128,11 +127,10 @@ class EpubReaderActivity : AppCompatActivity() {
         setContentView(root)
 
         if (savedInstanceState == null) {
-            supportFragmentManager.commit {
-                add(container.id, EpubNavigatorFragment::class.java, Bundle(), NAVIGATOR_TAG)
-            }
+            supportFragmentManager.beginTransaction()
+                .add(container.id, EpubNavigatorFragment::class.java, Bundle(), NAVIGATOR_TAG)
+                .commitNow()
         }
-        supportFragmentManager.executePendingTransactions()
         val nav = checkNotNull(navigator)
         nav.addInputListener(DirectionalNavigationAdapter(nav, animatedTransition = false))
         nav.addInputListener(object : InputListener {
