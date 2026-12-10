@@ -115,7 +115,7 @@ class EpubReaderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
-        val container = FragmentContainerView(this).apply { id = View.generateViewId() }
+        val container = FragmentContainerView(this).apply { id = org.vaachak.supernote.leisure.R.id.reader_container }
         root.addView(container, match())
         chromeView = ComposeView(this).apply {
             visibility = View.GONE

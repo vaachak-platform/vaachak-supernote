@@ -1,0 +1,4 @@
+<resources>
+    <!-- Fixed id so Android can put the restored reader fragment back in its container. -->
+    <item name="reader_container" type="id" />
+</resources>
