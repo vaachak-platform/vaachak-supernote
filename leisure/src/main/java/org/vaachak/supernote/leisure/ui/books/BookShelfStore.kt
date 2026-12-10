@@ -1,0 +1,144 @@
+package org.vaachak.supernote.leisure.ui.books
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+import org.vaachak.supernote.leisure.ui.comics.ComicFileFingerprint
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+
+/**
+ * Local EPUB shelf. Each imported book is copied into app-private storage, named by its SHA-256,
+ * so it keeps opening even if the original file on the Supernote is moved or renamed.
+ * Shelf records live in one JSON array in SharedPreferences, like the comic shelf.
+ */
+class BookShelfStore(private val context: Context) {
+    private val resolver = context.applicationContext.contentResolver
+    private val prefs = context.applicationContext.getSharedPreferences("vaachak_books_v1", Context.MODE_PRIVATE)
+
+    data class Book(
+        val id: String,
+        val title: String,
+        val author: String?,
+        val fileName: String,
+        val locatorJson: String? = null,
+        val progression: Double = 0.0,
+        val lastOpenedAt: Long = 0L
+    )
+
+    fun list(): List<Book> = decode(prefs.getString(KEY, null))
+
+    fun file(book: Book): File = File(directory(), book.fileName).also {
+        check(it.canonicalFile.parentFile == directory().canonicalFile) { "Book is outside private storage" }
+    }
+
+    fun coverFile(book: Book): File = File(directory(), "${book.id}.cover.png")
+
+    /** Copy and fingerprint the EPUB; [readMetadata] returns title/author and writes the cover. */
+    @Synchronized
+    fun importBook(uri: Uri, readMetadata: (epub: File, cover: File) -> Pair<String?, String?>): Book {
+        val displayName = displayName(uri)
+        if (!displayName.lowercase(Locale.ROOT).endsWith(".epub")) throw IOException("Choose an .epub file")
+        val dir = directory().apply { mkdirs() }
+        val staged = File.createTempFile("import-", ".part", dir)
+        try {
+            val hash = resolver.openInputStream(uri)?.use { input ->
+                staged.outputStream().use { output -> ComicFileFingerprint.calculate(input, output) }
+            } ?: throw IOException("Could not read the selected book")
+            if (!isZip(staged)) throw IOException("File is not an EPUB")
+            val existing = list()
+            existing.firstOrNull { it.id == hash }?.let { throw IOException("'${it.title}' is already on your shelf") }
+            val target = File(dir, "$hash.epub")
+            if (!staged.renameTo(target)) throw IOException("Could not save the book")
+            val (title, author) = runCatching { readMetadata(target, File(dir, "$hash.cover.png")) }
+                .getOrDefault(null to null)
+            val book = Book(
+                id = hash,
+                title = title?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+                    ?: displayName.substringBeforeLast('.').ifBlank { "Untitled" },
+                author = author?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+                fileName = target.name
+            )
+            save(existing + book)
+            return book
+        } finally {
+            if (staged.exists()) staged.delete()
+        }
+    }
+
+    @Synchronized
+    fun updateProgress(id: String, locatorJson: String, progression: Double) {
+        save(list().map {
+            if (it.id == id) it.copy(locatorJson = locatorJson, progression = progression.coerceIn(0.0, 1.0),
+                lastOpenedAt = System.currentTimeMillis()) else it
+        })
+    }
+
+    @Synchronized
+    fun remove(id: String) {
+        val current = list()
+        val book = current.firstOrNull { it.id == id } ?: return
+        save(current.filterNot { it.id == id })
+        file(book).delete()
+        coverFile(book).delete()
+    }
+
+    private fun directory(): File = File(context.applicationContext.noBackupFilesDir.canonicalFile, "books")
+
+    private fun save(books: List<Book>) {
+        if (!prefs.edit().putString(KEY, encode(books)).commit()) throw IOException("Could not save the shelf")
+    }
+
+    private fun displayName(uri: Uri): String {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
+        }
+        return uri.lastPathSegment.orEmpty()
+    }
+
+    private fun isZip(file: File): Boolean = file.inputStream().use { input ->
+        val header = ByteArray(4)
+        input.read(header) == 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+            header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+    }
+
+    companion object {
+        private const val KEY = "books"
+
+        internal fun encode(books: List<Book>): String = JSONArray().apply {
+            books.forEach { b ->
+                put(JSONObject().apply {
+                    put("id", b.id); put("title", b.title); put("fileName", b.fileName)
+                    b.author?.let { put("author", it) }
+                    b.locatorJson?.let { put("locator", it) }
+                    put("progression", b.progression); put("lastOpenedAt", b.lastOpenedAt)
+                })
+            }
+        }.toString()
+
+        internal fun decode(json: String?): List<Book> {
+            if (json.isNullOrBlank()) return emptyList()
+            val array = JSONArray(json)
+            return (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                Book(
+                    id = o.getString("id"),
+                    title = o.getString("title"),
+                    author = o.optString("author").takeIf { it.isNotBlank() },
+                    fileName = o.getString("fileName"),
+                    locatorJson = o.optString("locator").takeIf { it.isNotBlank() },
+                    progression = o.optDouble("progression", 0.0),
+                    lastOpenedAt = o.optLong("lastOpenedAt", 0L)
+                )
+            }
+        }
+
+        /** Recently read first, then the rest in import order. */
+        fun ordered(books: List<Book>): List<Book> =
+            books.filter { it.lastOpenedAt > 0 }.sortedByDescending { it.lastOpenedAt } +
+                books.filter { it.lastOpenedAt == 0L }
+    }
+}

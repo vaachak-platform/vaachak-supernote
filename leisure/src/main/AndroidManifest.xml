@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- No INTERNET permission: this version is fully offline. Sync and catalogs come later. -->
+
+    <application
+            android:allowBackup="false"
+            android:fullBackupContent="@xml/backup_rules"
+            android:dataExtractionRules="@xml/data_extraction_rules"
+            android:icon="@mipmap/ic_vaachak"
+            android:roundIcon="@mipmap/ic_vaachak_round"
+            android:label="@string/app_name"
+            android:supportsRtl="true"
+            android:largeHeap="true"
+            android:theme="@style/Theme.VaachakSupernote"
+            tools:targetApi="31">
+
+        <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:screenOrientation="portrait"
+                tools:ignore="DiscouragedApi,LockedOrientationActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+                android:name=".reader.EpubReaderActivity"
+                android:exported="false"
+                android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+                android:theme="@style/Theme.VaachakSupernote.Reader" />
+
+    </application>
+
+</manifest>

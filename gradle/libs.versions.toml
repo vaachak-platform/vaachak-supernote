@@ -1,0 +1,58 @@
+[versions]
+# Supernote A5X / A6X ship Android 8.1 (API 27). Do not raise this without dropping those devices.
+android-minSdk = "27"
+android-compileSdk = "36"
+android-targetSdk = "36"
+
+app-versionCode = "1"
+app-versionName = "0.1.0"
+
+kotlin = "2.3.10"
+agp = "8.13.2"
+
+coreKtx = "1.15.0"
+appcompat = "1.7.1"
+activityCompose = "1.12.4"
+desugar = "2.1.5"
+coroutines = "1.10.2"
+composeBom = "2026.02.01"
+material3 = "1.4.0"
+documentfile = "1.1.0"
+readium = "3.1.2"
+junrar = "8.1.2"
+
+junit = "4.13.2"
+robolectric = "4.16.1"
+coroutinesTest = "1.10.2"
+
+[libraries]
+android-desugar = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
+
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
+androidx-material-icons = { group = "androidx.compose.material", name = "material-icons-extended" }
+
+readium-shared = { group = "org.readium.kotlin-toolkit", name = "readium-shared", version.ref = "readium" }
+readium-streamer = { group = "org.readium.kotlin-toolkit", name = "readium-streamer", version.ref = "readium" }
+readium-navigator = { group = "org.readium.kotlin-toolkit", name = "readium-navigator", version.ref = "readium" }
+
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
+junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" }
+
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

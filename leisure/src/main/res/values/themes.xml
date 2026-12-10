@@ -1,0 +1,15 @@
+<resources>
+    <!-- Light only: Supernote panels are black on white. -->
+    <style name="Theme.VaachakSupernote" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <style name="Theme.VaachakSupernote.Reader">
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>
