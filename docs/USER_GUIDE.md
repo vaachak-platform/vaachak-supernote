@@ -39,7 +39,7 @@ Catalog downloads free books over Wi-Fi. Books go to the Books shelf. CBZ and CB
 - Tap a library to browse it. Tap a row with **›** to open a section. Book rows show the format and size, with a **Download** button. A book you already have shows **On shelf**.
 - The search button searches the catalog, when the catalog supports search. **Previous page** and **Next page** are at the bottom of long lists. The back button goes up one page.
 - **Add catalog** adds your own OPDS catalog, such as Calibre's content server or COPS. Only `https://` addresses work. A user name and password are optional. The password is encrypted on the Supernote and is only sent to that catalog's own address. **Edit** and **Remove** are on each of your catalogs.
-- **Wikisource** opens a list: **English: ready to read**, then **Search** for English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu Wikisource. Search by title or author, in that language's script for the best results. Each row is a whole work. **Download** asks Wikimedia's export service to build the EPUB, which can take a minute for long books.
+- **Wikisource** opens a list: **English: ready to read**, then **all books** in English, Hindi, Marathi, Sanskrit, Gujarati, Bengali, Tamil and Telugu. Pick a language to see every book in it, A to Z, with **Next page** to go on. Tap the search icon on that list to search that language by title or author, in the language's own script for the best results. Each row is a whole work. **Download** asks Wikimedia's export service to build the EPUB, which can take a minute for long books.
 - Standard Ebooks patrons can add `https://standardebooks.org/feeds/opds` with their email as the user name and no password.
 
 ## Settings

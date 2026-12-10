@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -187,10 +186,7 @@ private fun CatalogBrowserView(
     var downloading by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val catalog = browser.catalog ?: return
-    val page = browser.page
-    val feed = page?.feed
-    // A built-in search page opens with the search box ready.
-    LaunchedEffect(page) { if (page?.url == null && feed?.entries?.isEmpty() == true && browser.canSearch) searching = true }
+    val feed = browser.page?.feed
 
     val download: (CatalogEntry) -> Unit = { entry ->
         if (downloading == null) {
@@ -282,7 +278,7 @@ private fun PageButtons(feed: CatalogFeed, browser: CatalogBrowser, scope: kotli
 enum class EntryState { SECTION, READY, DOWNLOADING, BUSY, ON_SHELF, UNSUPPORTED }
 
 internal fun entryState(entry: CatalogEntry, downloading: String?, shelf: Set<String>): EntryState = when {
-    !entry.isBook && (entry.navHref != null || entry.page != null) -> EntryState.SECTION
+    !entry.isBook && entry.navHref != null -> EntryState.SECTION
     !entry.isBook -> EntryState.UNSUPPORTED
     downloading != null && downloading == entry.downloadHref -> EntryState.DOWNLOADING
     CatalogDownloads.titleKey(entry.title) in shelf -> EntryState.ON_SHELF
@@ -311,11 +307,11 @@ private fun EntryRow(entry: CatalogEntry, state: EntryState, onOpen: () -> Unit,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            Text(entry.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+            if (entry.author.isNotBlank()) Text(entry.author, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
-            if (entry.isBook) Text(formatLabel(entry), style = MaterialTheme.typography.bodySmall)
+            if (entry.isBook) Text(formatLabel(entry), style = MaterialTheme.typography.bodyMedium)
         }
         when (state) {
             EntryState.SECTION -> Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Open ${entry.title}")
