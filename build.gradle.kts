@@ -11,6 +11,7 @@ plugins {
 
 val appVersionName = libs.versions.app.versionName.get()
 version = appVersionName
+val robolectricAndroidAll = libs.robolectric.android.all
 
 // detekt runs on every module's main and test sources. The baseline lists findings in code
 // carried over from Leisure Vaachak (mostly the comic engine); new code must not add to it.
@@ -28,7 +29,7 @@ subprojects {
     // which fails when CI runners are rate-limited. Resolve it through Gradle (cached, retried)
     // and run Robolectric offline against that copy.
     val robolectricRuntime = configurations.create("robolectricRuntime") { isTransitive = false }
-    dependencies.add(robolectricRuntime.name, libs.robolectric.android.all)
+    dependencies.add(robolectricRuntime.name, robolectricAndroidAll)
     val robolectricDir = layout.buildDirectory.dir("robolectric-runtime")
     val prepareRobolectric = tasks.register<Sync>("prepareRobolectricRuntime") {
         from(robolectricRuntime)
