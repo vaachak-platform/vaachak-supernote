@@ -51,4 +51,4 @@ jobs:
         run: ./gradlew :leisure:assembleDebug --no-daemon --no-build-cache --rerun-tasks --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@0d579ffd059c29b07949a3cce3983f0780820c98 # v4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
