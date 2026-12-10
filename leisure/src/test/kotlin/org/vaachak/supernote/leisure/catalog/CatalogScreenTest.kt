@@ -21,7 +21,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.ConscryptMode
 import org.vaachak.supernote.core.ui.EinkTheme
 import org.vaachak.supernote.leisure.testing.CatalogServer
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.ATOM
@@ -35,7 +34,6 @@ import org.vaachak.supernote.leisure.testing.TestEpub
 import org.vaachak.supernote.leisure.ui.books.BookShelfStore
 
 @RunWith(RobolectricTestRunner::class)
-@ConscryptMode(ConscryptMode.Mode.OFF)
 class CatalogScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val vault = "supernote-local"

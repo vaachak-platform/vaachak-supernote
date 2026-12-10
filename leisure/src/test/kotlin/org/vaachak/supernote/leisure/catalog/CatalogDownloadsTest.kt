@@ -10,7 +10,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.ConscryptMode
 import org.vaachak.supernote.leisure.testing.CatalogServer
 import org.vaachak.supernote.leisure.testing.ShelfSeed
 import org.vaachak.supernote.leisure.testing.TestComic
@@ -21,7 +20,6 @@ import java.io.File
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-@ConscryptMode(ConscryptMode.Mode.OFF)
 class CatalogDownloadsTest {
     private val vault = "supernote-local"
     private lateinit var context: Context

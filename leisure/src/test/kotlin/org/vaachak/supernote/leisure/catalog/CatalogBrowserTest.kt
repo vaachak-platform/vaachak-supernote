@@ -10,14 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.ConscryptMode
 import org.vaachak.supernote.leisure.testing.CatalogServer
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.ATOM
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.feed
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.navEntry
 
 @RunWith(RobolectricTestRunner::class)
-@ConscryptMode(ConscryptMode.Mode.OFF)
 class CatalogBrowserTest {
     private val server = CatalogServer()
     private val browser = CatalogBrowser(server.client())

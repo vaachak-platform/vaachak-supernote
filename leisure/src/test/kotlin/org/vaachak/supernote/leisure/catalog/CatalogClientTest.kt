@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.ConscryptMode
 import org.vaachak.supernote.leisure.testing.CatalogServer
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.bookEntry
 import org.vaachak.supernote.leisure.testing.CatalogServer.Companion.feed
@@ -22,7 +21,6 @@ import java.io.File
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-@ConscryptMode(ConscryptMode.Mode.OFF)
 class CatalogClientTest {
     private val server = CatalogServer()
     private val login = CatalogLogin(READER, "fixture".reversed())
