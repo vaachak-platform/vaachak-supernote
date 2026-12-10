@@ -1,5 +1,6 @@
 package org.vaachak.supernote.leisure
 
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -47,24 +48,18 @@ class MainActivityTest {
             compose.onAllNodesWithContentDescription("Open Open Me").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Open Open Me").performClick()
-        val opened = runCatching {
-            compose.waitUntil(TIMEOUT) { ReaderSession.bookId != null || ShadowToast.getTextOfLatestToast() != null }
+        // openBook resumes on Dispatchers.Main (lifecycleScope), which Robolectric runs only when the looper is idled.
+        compose.waitUntil(TIMEOUT) {
+            shadowOf(Looper.getMainLooper()).idle()
+            ReaderSession.bookId != null || ShadowToast.getTextOfLatestToast() != null
         }
-        check(opened.isSuccess) { "Reader never opened. Worker threads:\n" + workerStacks() }
         assertNull(ShadowToast.getTextOfLatestToast())
         assertEquals(book.id, ReaderSession.bookId)
         val started = shadowOf(compose.activity).nextStartedActivity
         assertEquals(EpubReaderActivity::class.java.name, started.component?.className)
     }
 
-    private fun workerStacks(): String = Thread.getAllStackTraces()
-        .filterKeys { it.name.startsWith("DefaultDispatcher") || it.name == "main" || it.name.contains("Test worker") }
-        .entries.joinToString("\n\n") { (thread, stack) ->
-            "${thread.name} ${thread.state}\n" + stack.take(STACK_DEPTH).joinToString("\n") { "  at $it" }
-        }
-
     private companion object {
-        const val STACK_DEPTH = 40
         const val TIMEOUT = 20_000L
     }
 }
