@@ -27,7 +27,7 @@ The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to i
 
 1. Download the APK from the latest CI run (artifact `vaachak-supernote-debug-apk`) or a release.
 2. Copy it to the Supernote's `EXPORT` or `Document` folder over USB or Supernote Partner/Browse & Access.
-3. On the device, open the APK from the file manager and allow installing apps when asked. On older firmware, sideloading may need to be turned on under Settings › Security & Privacy, or done with `adb install` if your firmware has developer access.
+3. Install it the way your firmware allows sideloading (opening the APK from the file manager, or `adb install` where developer access is available). The exact steps differ by Supernote firmware version.
 
 ## Build
 
