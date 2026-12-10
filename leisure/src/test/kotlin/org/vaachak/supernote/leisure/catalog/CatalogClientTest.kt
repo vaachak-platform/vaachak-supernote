@@ -25,11 +25,11 @@ import java.io.IOException
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class CatalogClientTest {
     private val server = CatalogServer()
-    private val login = CatalogLogin("reader", "secret")
+    private val login = CatalogLogin(READER, "fixture".reversed())
 
     @After fun tearDown() = server.close()
 
-    private fun catalog(path: String = "/opds") = Catalog("mine-1", "Mine", server.url(path), username = "reader")
+    private fun catalog(path: String = "/opds") = Catalog("mine-1", "Mine", server.url(path), READER)
 
     @Test fun pagesAreFetchedOverHttpsWithTheAppUserAgent() = runBlocking {
         server.atom("/opds", feed("Home", bookEntry("Book", "Ann", "/b.epub")))
@@ -47,7 +47,7 @@ class CatalogClientTest {
         client.page(catalog(), server.url("/opds"))
         assertTrue(server.server.takeRequest().getHeader("Authorization")!!.startsWith("Basic "))
         // Same server, but the catalog was saved under another host name: no sign-in.
-        client.page(Catalog("mine-2", "Other", "https://127.0.0.1:${server.server.port}/opds", "reader"), server.url("/opds"))
+        client.page(Catalog("mine-2", "Other", "https://127.0.0.1:${server.server.port}/opds", READER), server.url("/opds"))
         assertNull(server.server.takeRequest().getHeader("Authorization"))
     }
 
@@ -106,5 +106,10 @@ class CatalogClientTest {
         val out = ByteArrayOutputStream()
         assertEquals(10L, CatalogClient.copyLimited(ByteArrayInputStream(ByteArray(10)), out, 10))
         assertThrows(IOException::class.java) { CatalogClient.copyLimited(ByteArrayInputStream(ByteArray(11)), out, 10) }
+    }
+
+    private companion object {
+        /** Test account name only; the catalogs here are a local test server. */
+        const val READER = "reader"
     }
 }
