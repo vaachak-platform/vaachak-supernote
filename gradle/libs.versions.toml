@@ -22,6 +22,7 @@ readium = "3.1.2"
 junrar = "8.1.2"
 
 junit = "4.13.2"
+androidxTestJunit = "1.3.0"
 jacoco = "0.8.16"
 detekt = "1.23.8"
 sonarqube = "7.2.3.7755"
@@ -53,6 +54,9 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 

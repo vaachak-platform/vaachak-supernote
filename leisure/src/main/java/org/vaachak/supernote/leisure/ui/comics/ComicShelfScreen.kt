@@ -243,7 +243,7 @@ fun ComicReaderScreen(
         BackHandler(onBack = onBack)
         Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
-            Text("Comic no longer exists in this profile")
+            Text("This comic is no longer on your shelf")
             TextButton(onClick = onBack) { Text("Back to Comics") }
         }
         return
@@ -325,7 +325,7 @@ internal fun ComicShelfContent(
             if (visible.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(if (selectedTab == 0) "No recently read comics." else if (query.isNotBlank())
-                        "No comics match your search." else "No comics imported for this reader profile.")
+                        "No comics match your search." else "No comics yet. Tap + to add a comic.")
                 }
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -20,6 +20,12 @@ object SupernotePanel {
     @Volatile private var method: Method? = null
     @Volatile private var unavailable = false
 
+    /** Forget a cached lookup; only tests need this, since the firmware cannot change at runtime. */
+    internal fun resetForTests() {
+        method = null
+        unavailable = false
+    }
+
     /** True when the firmware accepted a full refresh; false means draw the fallback flash. */
     fun requestFullRefresh(context: Context): Boolean {
         if (unavailable) return false

@@ -9,38 +9,13 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
@@ -203,68 +178,28 @@ class EpubReaderActivity : AppCompatActivity() {
 
     @Composable
     private fun ReaderChrome() {
-        BackHandler { setChrome(false) }
-        Box(Modifier.fillMaxSize().clickable { setChrome(false) }) {
-            Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth(), shadowElevation = 0.dp) {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { finish() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to books")
-                        }
-                        Text(
-                            publication.metadata.title ?: "", Modifier.weight(1f), maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium
-                        )
-                        IconButton(onClick = { showToc = !showToc }) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Contents")
-                        }
-                    }
-                    HorizontalDivider(color = androidx.compose.ui.graphics.Color.Black)
-                    if (showToc) TocList()
-                }
-            }
-            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                Column {
-                    HorizontalDivider(color = androidx.compose.ui.graphics.Color.Black)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = {
-                            fontScale = (fontScale - FONT_STEP).coerceAtLeast(AppSettings.MIN_FONT); applyPreferences()
-                        }) { Text("A−", style = MaterialTheme.typography.titleMedium) }
-                        Text("${(fontScale * 100).toInt()}%")
-                        TextButton(onClick = {
-                            fontScale = (fontScale + FONT_STEP).coerceAtMost(AppSettings.MAX_FONT); applyPreferences()
-                        }) { Text("A+", style = MaterialTheme.typography.titleLarge) }
-                        TextButton(onClick = { publisherStyles = !publisherStyles; applyPreferences() }) {
-                            Text(if (publisherStyles) "Book style" else "Vaachak style")
-                        }
-                        Box(Modifier.weight(1f))
-                        Text("${(progression * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
+        ReaderChrome(
+            state = ReaderChromeState(
+                title = publication.metadata.title.orEmpty(),
+                contents = if (showToc) tocEntries(publication) else emptyList(),
+                showToc = showToc,
+                fontScale = fontScale,
+                publisherStyles = publisherStyles,
+                progression = progression
+            ),
+            actions = ReaderChromeActions(
+                onBack = ::finish,
+                onDismiss = { setChrome(false) },
+                onToggleContents = { showToc = !showToc },
+                onFontStep = { step ->
+                    fontScale = (fontScale + step * FONT_STEP).coerceIn(AppSettings.MIN_FONT, AppSettings.MAX_FONT)
+                    applyPreferences()
+                },
+                onToggleStyle = { publisherStyles = !publisherStyles; applyPreferences() },
+                onGo = ::go
+            )
+        )
     }
-
-    @Composable
-    private fun TocList() {
-        val entries = flatten(publication.tableOfContents.ifEmpty { publication.readingOrder }, 0)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-            items(entries) { (link, depth) ->
-                Text(
-                    link.title ?: link.href.toString(),
-                    Modifier.fillMaxWidth().clickable { go(link) }
-                        .padding(start = (16 + depth * 16).dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-
-    private fun flatten(links: List<Link>, depth: Int): List<Pair<Link, Int>> =
-        links.flatMap { listOf(it to depth) + flatten(it.children, depth + 1) }
 
     private fun match() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 

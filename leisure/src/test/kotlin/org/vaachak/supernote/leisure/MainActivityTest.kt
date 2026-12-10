@@ -1,0 +1,53 @@
+package org.vaachak.supernote.leisure
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.vaachak.supernote.leisure.reader.EpubReaderActivity
+import org.vaachak.supernote.leisure.reader.ReaderSession
+import org.vaachak.supernote.leisure.testing.ShelfSeed
+
+@RunWith(AndroidJUnit4::class)
+class MainActivityTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @After fun tearDown() {
+        ReaderSession.close()
+        ShelfSeed.clear(compose.activity)
+    }
+
+    @Test fun tabsSwitchBetweenBooksComicsAndSettings() {
+        compose.onNodeWithText("No books yet. Tap + to add an EPUB.").assertIsDisplayed()
+        compose.onNodeWithText("Comics").performClick()
+        compose.onNodeWithText("No comics yet. Tap + to add a comic.").assertIsDisplayed()
+        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Screen refresh").assertIsDisplayed()
+        compose.onNodeWithText("Books").performClick()
+        compose.onNodeWithContentDescription("Add EPUB book").assertIsDisplayed()
+    }
+
+    @Test fun openingABookStartsTheReaderWithAnOpenSession() {
+        val book = ShelfSeed.book(compose.activity, title = "Open Me")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Open Open Me").performClick()
+        compose.waitUntil(TIMEOUT) { ReaderSession.bookId != null }
+        compose.runOnIdle {
+            assertEquals(book.id, ReaderSession.bookId)
+            val started = shadowOf(compose.activity).nextStartedActivity
+            assertEquals(EpubReaderActivity::class.java.name, started.component?.className)
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT = 5_000L
+    }
+}

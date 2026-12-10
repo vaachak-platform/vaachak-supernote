@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,7 +145,8 @@ private fun BookCard(book: BookShelfStore.Book, store: BookShelfStore, onOpen: (
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(0.68f).border(1.dp, Color.Black).clickable(onClick = onOpen),
+            Modifier.fillMaxWidth().aspectRatio(0.68f).border(1.dp, Color.Black).clickable(onClick = onOpen)
+                .semantics { contentDescription = "Open ${book.title}" },
             contentAlignment = Alignment.Center
         ) {
             val image = cover

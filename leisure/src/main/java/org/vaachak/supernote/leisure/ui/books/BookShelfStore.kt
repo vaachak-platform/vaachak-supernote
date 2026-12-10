@@ -3,6 +3,7 @@ package org.vaachak.supernote.leisure.ui.books
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import org.vaachak.supernote.leisure.ui.comics.ComicFileFingerprint
@@ -66,7 +67,7 @@ class BookShelfStore(private val context: Context) {
             save(existing + book)
             return book
         } finally {
-            if (staged.exists()) staged.delete()
+            deleteQuietly(staged)
         }
     }
 
@@ -83,8 +84,9 @@ class BookShelfStore(private val context: Context) {
         val current = list()
         val book = current.firstOrNull { it.id == id } ?: return
         save(current.filterNot { it.id == id })
-        file(book).delete()
-        coverFile(book).delete()
+        // The shelf entry is gone either way; a leftover private file is only wasted space.
+        deleteQuietly(file(book))
+        deleteQuietly(coverFile(book))
     }
 
     private fun directory(): File = File(context.applicationContext.noBackupFilesDir.canonicalFile, "books")
@@ -143,4 +145,13 @@ class BookShelfStore(private val context: Context) {
             books.filter { it.lastOpenedAt > 0 }.sortedByDescending { it.lastOpenedAt } +
                 books.filter { it.lastOpenedAt == 0L }
     }
+}
+
+private const val LOG_TAG = "BookShelfStore"
+
+/** True when the file is gone afterwards. Failures are logged, never thrown. */
+private fun deleteQuietly(file: File): Boolean {
+    val gone = !file.exists() || file.delete()
+    if (!gone) Log.w(LOG_TAG, "Could not delete a private book file")
+    return gone
 }
