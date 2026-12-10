@@ -52,6 +52,19 @@ jobs:
             --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
 
       # The secret is not passed to pull requests from forks; skip instead of failing them.
+      - name: Unit-test line coverage per module
+        run: |
+          for m in core leisure; do
+            f="$m/build/reports/coverage/test/debug/report.xml"
+            python3 - "$m" "$f" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[2]).getroot()
+          line = next(c for c in root.findall("counter") if c.get("type") == "LINE")
+          missed, covered = int(line.get("missed")), int(line.get("covered"))
+          print(f"{sys.argv[1]}: {covered}/{missed + covered} lines covered ({100 * covered / max(1, missed + covered):.1f}%)")
+          PY
+          done
+
       - name: Run SonarCloud analysis and quality gate
         if: env.SONAR_TOKEN != ''
         env:
@@ -63,6 +76,18 @@ jobs:
             -Dsonar.coverage.jacoco.xmlReportPaths="$GITHUB_WORKSPACE/core/build/reports/coverage/test/debug/report.xml,$GITHUB_WORKSPACE/leisure/build/reports/coverage/test/debug/report.xml" \
             -Dsonar.androidLint.reportPaths="$GITHUB_WORKSPACE/core/build/reports/lint-results-debug.xml,$GITHUB_WORKSPACE/leisure/build/reports/lint-results-debug.xml" \
             --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
+
+      # Put the failing gate conditions in the log, so a red check says why without opening SonarCloud.
+      - name: Show quality gate conditions
+        if: always() && env.SONAR_TOKEN != ''
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          query="projectKey=vaachak-platform_vaachak-supernote"
+          if [ -n "$PR_NUMBER" ]; then query="$query&pullRequest=$PR_NUMBER"; else query="$query&branch=main"; fi
+          curl -fsS -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/qualitygates/project_status?$query" \
+            | jq -r '.projectStatus.status as $s | "Quality gate: \($s)", (.projectStatus.conditions[] | "\(.status)\t\(.metricKey)\tactual=\(.actualValue)\t\(.comparator) \(.errorThreshold)")' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Explain skipped analysis
         if: env.SONAR_TOKEN == ''
