@@ -109,7 +109,7 @@ private fun RefreshRow(settings: AppSettings, expanded: Boolean, onToggle: () ->
     var refresh by remember { mutableIntStateOf(settings.refreshInterval) }
     ExpandableRow(
         "Full screen refresh", "Clears e-ink ghosting every few page turns",
-        REFRESH_CHOICES.firstOrNull { it.first == refresh }?.second ?: "Every $refresh", expanded, onToggle
+        refreshLabel(refresh), expanded, onToggle
     ) {
         Choices(REFRESH_CHOICES, refresh) { refresh = it; settings.refreshInterval = it }
     }
@@ -140,10 +140,7 @@ private fun BookDefaultsRow(settings: AppSettings, expanded: Boolean, onToggle: 
 private fun ComicDefaultsRow(settings: AppSettings, expanded: Boolean, onToggle: () -> Unit) {
     var comic by remember { mutableStateOf(settings.comicPreferences) }
     fun update(value: ComicPreferences) { comic = value; settings.comicPreferences = value }
-    val summary = listOfNotNull(
-        COMIC_MODES.firstOrNull { it.first == comic.readingMode }?.second,
-        COMIC_DIRECTIONS.firstOrNull { it.first == comic.readingDirection }?.second?.substringBefore(" (")
-    ).joinToString(" · ")
+    val summary = comicSummary(comic)
     ExpandableRow("Comics", "Starting layout for comics. Each comic can change it in the reader.", summary, expanded, onToggle) {
         Labeled("Layout") { Choices(COMIC_MODES, comic.readingMode) { update(comic.copy(readingMode = it)) } }
         Labeled("Direction") { Choices(COMIC_DIRECTIONS, comic.readingDirection) { update(comic.copy(readingDirection = it)) } }
@@ -173,6 +170,15 @@ private fun StorageRow(vaultId: String) {
     }
     SettingRow("Storage", "${plural(counts.first, "book")} · ${plural(counts.second, "comic")} on this Supernote", null)
 }
+
+internal fun refreshLabel(interval: Int): String =
+    REFRESH_CHOICES.firstOrNull { it.first == interval }?.second ?: "Every $interval"
+
+/** "Webtoon · Right to left": the comic defaults in one line. */
+internal fun comicSummary(comic: ComicPreferences): String = listOfNotNull(
+    COMIC_MODES.firstOrNull { it.first == comic.readingMode }?.second,
+    COMIC_DIRECTIONS.firstOrNull { it.first == comic.readingDirection }?.second?.substringBefore(" (")
+).joinToString(" · ")
 
 internal fun plural(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
 

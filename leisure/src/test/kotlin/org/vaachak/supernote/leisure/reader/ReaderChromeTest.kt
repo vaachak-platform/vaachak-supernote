@@ -107,6 +107,30 @@ class ReaderChromeTest {
         assertEquals(0, positionIndex(-1f, 10))
         assertEquals(9, positionIndex(1f, 10))
         assertEquals(4, positionIndex(0.5f, 10))
+        assertEquals("Page 3 of 9", pageLabel(3, 9))
+        assertEquals("Counting pages…", pageLabel(null, 9))
+        assertEquals("Counting pages…", pageLabel(3, 0))
+        assertEquals("50% · about 5 min left", progressLabel(0.5, 5, 10))
+        assertEquals("50%", progressLabel(0.5, null, 0))
+        assertEquals("1 match", matchCountLabel(1))
+        assertEquals("7 matches", matchCountLabel(7))
+        assertEquals("First 50 matches", matchCountLabel(50))
+    }
+
+    @Test fun controlsFollowEveryStateChange() {
+        var current by mutableStateOf(state(ReaderPanel.NONE))
+        val actions = RecordingActions()
+        compose.setContent { EinkTheme { ReaderChrome(current, actions, actions) } }
+        for (panel in ReaderPanel.entries) {
+            current = current.copy(panel = panel)
+            compose.waitForIdle()
+            current = current.copy(position = 13, progression = 0.43, bookmarked = !current.bookmarked)
+            compose.waitForIdle()
+            current = current.copy(text = current.text.copy(fontScale = current.text.fontScale + 0.1))
+            compose.waitForIdle()
+        }
+        compose.onNodeWithText("Page 13 of 140").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(emptyList<String>(), actions.calls) }
     }
 
     @Test fun topAndBottomBarsReportTheirActions() {

@@ -30,4 +30,13 @@ class ComicViewOverrideTest {
         assertNull(ComicViewOverride.decode(JSONObject().put("mode", "unknown")))
         assertNull(ComicViewOverride.decode(JSONObject().put("mode", "PAGED_RTL").put("fit", "unknown")))
     }
+
+    @Test fun layoutLabelsTreatBothPagedDirectionsAsSinglePage() {
+        assertEquals("Single page", comicLayoutLabel(ComicViewMode.PAGED_RTL))
+        assertEquals("Single page", comicLayoutLabel(ComicViewMode.PAGED_LTR))
+        assertEquals("Webtoon", comicLayoutLabel(ComicViewMode.WEBTOON))
+        assertTrue(sameLayout(ComicViewMode.PAGED_LTR, ComicViewMode.PAGED_RTL))
+        assertFalse(sameLayout(ComicViewMode.WEBTOON, ComicViewMode.PAGED_RTL))
+        assertFalse(sameLayout(ComicViewMode.PAGED_RTL, ComicViewMode.PAGED_LTR))
+    }
 }

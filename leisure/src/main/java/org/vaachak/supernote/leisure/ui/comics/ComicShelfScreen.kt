@@ -775,6 +775,12 @@ internal val COMIC_FITS = listOf(
     ComicZoomFit.FILL to "Fill screen"
 )
 
+/** Both paged directions are the "Single page" layout; direction is chosen separately. */
+internal fun sameLayout(choice: ComicViewMode, mode: ComicViewMode): Boolean =
+    choice == mode || (mode == ComicViewMode.PAGED_RTL && choice == ComicViewMode.PAGED_LTR)
+
+internal fun comicLayoutLabel(mode: ComicViewMode): String? = COMIC_LAYOUTS.firstOrNull { sameLayout(it.first, mode) }?.second
+
 /** What the comic reader controls can change. */
 internal class ComicChromeActions(
     val onBack: () -> Unit,
@@ -817,12 +823,9 @@ internal fun ComicReaderChrome(
                 HorizontalDivider(thickness = 2.dp, color = Color.Black)
                 if (!vertical && pageCount > 0) ComicPageStrip(index, pageCount, actions.onJump)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    ComicChoiceButton(Icons.Outlined.ViewAgenda, "Layout", COMIC_LAYOUTS.firstOrNull {
-                        it.first == mode || (mode == ComicViewMode.PAGED_RTL && it.first == ComicViewMode.PAGED_LTR)
-                    }?.second, Modifier.weight(1f)) { close ->
+                    ComicChoiceButton(Icons.Outlined.ViewAgenda, "Layout", comicLayoutLabel(mode), Modifier.weight(1f)) { close ->
                         COMIC_LAYOUTS.forEach { (value, label) ->
-                            val current = value == mode || (mode == ComicViewMode.PAGED_RTL && value == ComicViewMode.PAGED_LTR)
-                            ChoiceItem(label, current) { close(); actions.onSelect(value, fit) }
+                            ChoiceItem(label, sameLayout(value, mode)) { close(); actions.onSelect(value, fit) }
                         }
                         HorizontalDivider()
                         DropdownMenuItem(text = { Text("Reset to my defaults") }, onClick = { close(); actions.onReset() })

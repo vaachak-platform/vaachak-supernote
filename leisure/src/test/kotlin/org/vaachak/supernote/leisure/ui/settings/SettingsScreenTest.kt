@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.vaachak.supernote.core.model.ComicPageFit
+import org.vaachak.supernote.core.model.ComicPreferences
 import org.vaachak.supernote.core.model.ComicReadingDirection
 import org.vaachak.supernote.core.model.ComicReadingMode
 import org.vaachak.supernote.core.model.LineSpacing
@@ -99,6 +100,13 @@ class SettingsScreenTest {
         assertEquals("1 book", plural(1, "book"))
         assertEquals("0 comics", plural(0, "comic"))
         assertEquals("3 books", plural(3, "book"))
+        assertEquals("Off", refreshLabel(0))
+        assertEquals("Every 7", refreshLabel(7))
+        assertEquals("Single page · Left to right", comicSummary(ComicPreferences()))
+        assertEquals(
+            "Webtoon · Right to left",
+            comicSummary(ComicPreferences(readingMode = ComicReadingMode.WEBTOON, readingDirection = ComicReadingDirection.RIGHT_TO_LEFT))
+        )
     }
 
     @Test fun unusualRefreshValueAndStorageCountsAreShown() {

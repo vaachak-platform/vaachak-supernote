@@ -61,6 +61,7 @@ import org.readium.r2.shared.publication.Publication
 import org.vaachak.supernote.core.model.LineSpacing
 import org.vaachak.supernote.core.model.PageMargins
 import org.vaachak.supernote.core.model.ReadingTypeface
+import org.vaachak.supernote.core.model.percentOf
 import org.vaachak.supernote.core.ui.EinkChip
 import org.vaachak.supernote.core.ui.EinkOutlinedButton
 import org.vaachak.supernote.core.ui.EinkToolbarButton
@@ -204,12 +205,10 @@ private fun BottomBar(state: ReaderChromeState, actions: ReaderChromeActions) {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(
-                if (state.position != null && state.positionCount > 0) "Page ${state.position} of ${state.positionCount}"
-                else "Counting pages…",
+                pageLabel(state.position, state.positionCount),
                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold
             )
-            val left = timeLeftLabel(state.position, state.positionCount)
-            Text(listOfNotNull("${(state.progression * 100).toInt()}%", left).joinToString(" · "),
+            Text(progressLabel(state.progression, state.position, state.positionCount),
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
         var dragging by remember { mutableStateOf(false) }
@@ -261,7 +260,7 @@ private fun BookmarksPanel(bookmarks: List<BookmarkStore.Bookmark>, actions: Rea
     PanelList(bookmarks, "No bookmarks yet. Tap the bookmark icon at the top to mark this page.") { bookmark ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                ListRow(bookmark.label, "${(bookmark.progression * 100).toInt()}%") {
+                ListRow(bookmark.label, "${percentOf(bookmark.progression)}%") {
                     runCatching { Locator.fromJSON(org.json.JSONObject(bookmark.locatorJson)) }.getOrNull()?.let(actions::goTo)
                 }
             }
@@ -293,8 +292,7 @@ private fun SearchPanel(search: SearchState, actions: ReaderChromeActions) {
             search.searched && search.results.isEmpty() ->
                 Text("No matches for “${search.query}”.", style = MaterialTheme.typography.bodyMedium)
             search.results.isNotEmpty() -> Text(
-                if (search.results.size >= BookSearch.MAX_RESULTS) "First ${search.results.size} matches"
-                else if (search.results.size == 1) "1 match" else "${search.results.size} matches",
+                matchCountLabel(search.results.size),
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold
             )
         }
@@ -330,7 +328,7 @@ private fun TextPanel(text: TextSettingsState, actions: TextActions, refreshNow:
         Text("Text", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             EinkOutlinedButton("A−", { actions.fontStep(-1) }, Modifier.semantics { contentDescription = "Smaller text" })
-            Text("${(text.fontScale * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("${percentOf(text.fontScale)}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             EinkOutlinedButton("A+", { actions.fontStep(1) }, Modifier.semantics { contentDescription = "Larger text" })
         }
         Choices("Font", ReadingTypeface.entries, text.typeface, { it.label }, actions::typeface)
@@ -371,3 +369,17 @@ fun chapterTitle(contents: List<Pair<Link, Int>>, locator: Locator): String? {
 /** The position to jump to for a slider value from 0 to 1. */
 fun positionIndex(fraction: Float, count: Int): Int =
     if (count <= 0) 0 else (fraction.coerceIn(0f, 1f) * (count - 1)).toInt()
+
+/** "Page 12 of 140", or a note while Readium is still counting pages. */
+fun pageLabel(position: Int?, positionCount: Int): String =
+    if (position != null && positionCount > 0) "Page $position of $positionCount" else "Counting pages…"
+
+/** "24% · about 2 h left", or just the percent when the time left is unknown. */
+fun progressLabel(progression: Double, position: Int?, positionCount: Int): String =
+    listOfNotNull("${percentOf(progression)}%", timeLeftLabel(position, positionCount)).joinToString(" · ")
+
+fun matchCountLabel(count: Int): String = when {
+    count >= BookSearch.MAX_RESULTS -> "First $count matches"
+    count == 1 -> "1 match"
+    else -> "$count matches"
+}
