@@ -713,7 +713,7 @@ internal fun ComicReader(
             if (image != null) {
                 ZoomableComicPage(
                     bitmap = image,
-                    pageKey = "${comic.id}:$index",
+                    pageId = "${comic.id}:$index",
                     fit = fit,
                     tapToTurn = preferences.tapToTurn,
                     rtl = rtl,
@@ -850,7 +850,7 @@ internal fun ComicReaderChrome(
 @Composable
 internal fun ZoomableComicPage(
     bitmap: Bitmap,
-    pageKey: String,
+    pageId: String,
     fit: ComicZoomFit,
     tapToTurn: Boolean,
     rtl: Boolean,
@@ -860,8 +860,8 @@ internal fun ZoomableComicPage(
     modifier: Modifier = Modifier,
     verticalPager: Boolean = false
 ) {
-    var zoom by remember(pageKey, fit) { mutableFloatStateOf(1f) }
-    var pan by remember(pageKey, fit) { mutableStateOf(Offset.Zero) }
+    var zoom by remember(pageId, fit) { mutableFloatStateOf(1f) }
+    var pan by remember(pageId, fit) { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(modifier.clipToBounds()) {
         val viewportWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val viewportHeight = constraints.maxHeight.toFloat().coerceAtLeast(1f)
@@ -882,7 +882,7 @@ internal fun ZoomableComicPage(
                 .transformable(state = gestureState,
                     canPan = { zoom > 1.001f || geometry.maxPanX > 0f || geometry.maxPanY > 0f })
                 .then(if (verticalPager && zoom <= 1.001f && geometry.maxPanY == 0f) {
-                    Modifier.pointerInput(pageKey) {
+                    Modifier.pointerInput(pageId) {
                         var distance = 0f
                         detectVerticalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {
                             if (distance < -48.dp.toPx()) onNext()
@@ -891,7 +891,7 @@ internal fun ZoomableComicPage(
                     }
                 } else Modifier)
 
-                .pointerInput(pageKey, tapToTurn, rtl, fit, verticalPager) {
+                .pointerInput(pageId, tapToTurn, rtl, fit, verticalPager) {
                     detectTapGestures(
                         onDoubleTap = { point ->
                             if (zoom > 1.01f) {
@@ -967,7 +967,7 @@ private fun VerticalComicPage(
                 .aspectRatio(image.width.toFloat() / image.height.coerceAtLeast(1)).clickable(onClick = onToggleChrome))
     } else if (image != null) {
         ZoomableComicPage(
-            bitmap = image, pageKey = "${comicId}:$index", fit = ComicZoomFit.PAGE,
+            bitmap = image, pageId = "${comicId}:$index", fit = ComicZoomFit.PAGE,
             tapToTurn = false, rtl = false, onPrevious = {}, onNext = {},
             onToggleChrome = onToggleChrome,
             modifier = Modifier.fillMaxWidth().aspectRatio(

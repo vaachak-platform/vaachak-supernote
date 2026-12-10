@@ -29,7 +29,7 @@ class BookShelfStore(private val context: Context) {
         val lastOpenedAt: Long = 0L
     )
 
-    fun list(): List<Book> = decode(prefs.getString(KEY, null))
+    fun list(): List<Book> = decode(prefs.getString(SHELF_ENTRY, null))
 
     fun file(book: Book): File = File(directory(), book.fileName).also {
         check(it.canonicalFile.parentFile == directory().canonicalFile) { "Book is outside private storage" }
@@ -90,7 +90,7 @@ class BookShelfStore(private val context: Context) {
     private fun directory(): File = File(context.applicationContext.noBackupFilesDir.canonicalFile, "books")
 
     private fun save(books: List<Book>) {
-        if (!prefs.edit().putString(KEY, encode(books)).commit()) throw IOException("Could not save the shelf")
+        if (!prefs.edit().putString(SHELF_ENTRY, encode(books)).commit()) throw IOException("Could not save the shelf")
     }
 
     private fun displayName(uri: Uri): String {
@@ -106,7 +106,7 @@ class BookShelfStore(private val context: Context) {
     }
 
     companion object {
-        private const val KEY = "books"
+        private const val SHELF_ENTRY = "books"
         private const val MAX_TEXT = 200
         private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -119,11 +120,11 @@ class EpubReaderActivity : AppCompatActivity() {
         val container = FragmentContainerView(this).apply { id = org.vaachak.supernote.leisure.R.id.reader_container }
         root.addView(container, match())
         chromeView = ComposeView(this).apply {
-            visibility = View.GONE
+            isVisible = false
             setContent { EinkTheme { ReaderChrome() } }
         }
         root.addView(chromeView, match())
-        flashView = View(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
+        flashView = View(this).apply { setBackgroundColor(Color.BLACK); isVisible = false }
         root.addView(flashView, match())
         setContentView(root)
 
@@ -170,15 +171,15 @@ class EpubReaderActivity : AppCompatActivity() {
     private fun flash() {
         flashView.postDelayed({
             if (SupernotePanel.requestFullRefresh(flashView.context)) return@postDelayed
-            flashView.visibility = View.VISIBLE
-            flashView.postDelayed({ flashView.visibility = View.GONE }, FLASH_MILLIS)
+            flashView.isVisible = true
+            flashView.postDelayed({ flashView.isVisible = false }, FLASH_MILLIS)
         }, SETTLE_MILLIS)
     }
 
     private fun setChrome(visible: Boolean) {
         chromeVisible = visible
         if (!visible) showToc = false
-        chromeView.visibility = if (visible) View.VISIBLE else View.GONE
+        chromeView.isVisible = visible
     }
 
     private fun preferences() = EpubPreferences(

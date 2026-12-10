@@ -16,9 +16,13 @@
             android:theme="@style/Theme.VaachakSupernote"
             tools:targetApi="31">
 
+        <!-- Android 8.1 devices are exposed to StrandHogg 2.0 (CVE-2020-0096), which targetSdk
+             cannot fix on an unpatched platform: the launcher activity keeps its own task. -->
         <activity
                 android:name=".MainActivity"
                 android:exported="true"
+                android:launchMode="singleInstance"
+                android:taskAffinity=""
                 android:screenOrientation="portrait"
                 tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter>
