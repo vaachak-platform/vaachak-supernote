@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = Color.White) {
                     var section by rememberSaveable { mutableStateOf(Section.HOME) }
                     var searchBooks by rememberSaveable { mutableStateOf(false) }
+                    // Home's "All books" / "All comics" open the full shelf, not the reading filter.
+                    var showAll by rememberSaveable { mutableStateOf(false) }
                     var openComicId by rememberSaveable { mutableStateOf<String?>(null) }
                     val comicId = openComicId
                     if (comicId != null) {
@@ -64,21 +66,23 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         Row(Modifier.fillMaxSize()) {
-                            AppRail(selected = section, onSelect = { section = it; searchBooks = false })
+                            AppRail(selected = section, onSelect = { section = it; searchBooks = false; showAll = false })
                             val content = Modifier.weight(1f).fillMaxHeight()
                             when (section) {
                                 Section.HOME -> HomeScreen(
                                     vaultId = LOCAL_VAULT, refreshKey = shelfRefresh,
                                     onOpenBook = ::openBook, onOpenComic = { openComicId = it },
-                                    onGo = { section = it },
+                                    onGo = { section = it; showAll = true },
                                     onSearch = { searchBooks = true; section = Section.BOOKS },
                                     modifier = content
                                 )
                                 Section.BOOKS -> BookShelfScreen(
-                                    onOpen = ::openBook, refreshKey = shelfRefresh, modifier = content, startWithSearch = searchBooks
+                                    onOpen = ::openBook, refreshKey = shelfRefresh, modifier = content, startWithSearch = searchBooks,
+                                    startWithAll = showAll
                                 )
                                 Section.COMICS -> ComicShelfScreen(
-                                    vaultId = LOCAL_VAULT, isEink = isEink, onOpenComic = { openComicId = it }, modifier = content
+                                    vaultId = LOCAL_VAULT, isEink = isEink, onOpenComic = { openComicId = it }, modifier = content,
+                                    startWithAll = showAll
                                 )
                                 Section.CATALOG -> CatalogScreen(
                                     vaultId = LOCAL_VAULT, modifier = content, onShelfChanged = { shelfRefresh++ }

@@ -58,6 +58,15 @@ class BookShelfScreenTest {
         compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Plain Book").fetchSemanticsNodes().size == 2 }
     }
 
+    @Test fun homesAllBooksLinkShowsEveryBookNotOnlyTheOnesBeingRead() {
+        val reading = ShelfSeed.book(context, title = "Reading Book")
+        BookShelfStore(context).updateProgress(reading.id, "{}", 0.3)
+        ShelfSeed.book(context, title = "Unread Book")
+        compose.setContent { EinkTheme { BookShelfScreen(onOpen = {}, refreshKey = 0, startWithAll = true) } }
+        compose.onNodeWithContentDescription("Open Reading Book").assertExists()
+        compose.onNodeWithContentDescription("Open Unread Book").assertExists()
+    }
+
     @Test fun removingABookEmptiesTheShelf() {
         ShelfSeed.book(context, title = "Gone Book")
         compose.setContent { EinkTheme { BookShelfScreen(onOpen = {}, refreshKey = 0) } }

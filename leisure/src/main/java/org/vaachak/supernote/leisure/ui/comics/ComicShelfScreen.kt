@@ -129,7 +129,8 @@ fun ComicShelfScreen(
     vaultId: String,
     isEink: Boolean,
     onOpenComic: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startWithAll: Boolean = false
 ) = androidx.compose.runtime.key(vaultId) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { ComicShelfStore(context) }
@@ -184,7 +185,7 @@ fun ComicShelfScreen(
     }
 
     ComicShelfContent(
-        comics = comics, isEink = isEink, busy = busy, message = message,
+        comics = comics, isEink = isEink, busy = busy, message = message, startWithAll = startWithAll,
         onImport = { relinkId = null; launcher.launch(ComicDocumentTypes.pickerMimeTypes.copyOf()) },
         onFolder = { relinkId = null; folderLauncher.launch(null) },
         onRelink = { comic ->
@@ -292,9 +293,12 @@ internal fun ComicShelfContent(
     modifier: Modifier = Modifier,
     loadCover: (suspend (ComicShelfStore.Comic) -> Bitmap?)? = null,
     onFolder: (() -> Unit)? = null,
-    onRelink: ((ComicShelfStore.Comic) -> Unit)? = null
+    onRelink: ((ComicShelfStore.Comic) -> Unit)? = null,
+    startWithAll: Boolean = false
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(1) } // Books opens Folder by default.
+    // Home's "All comics" always lands on the full shelf (tab 1), whatever tab was last used.
+    LaunchedEffect(startWithAll) { if (startWithAll) selectedTab = 1 }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf("Recent") }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }

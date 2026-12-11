@@ -79,7 +79,8 @@ fun BookShelfScreen(
     onOpen: (BookShelfStore.Book) -> Unit,
     refreshKey: Int,
     modifier: Modifier = Modifier,
-    startWithSearch: Boolean = false
+    startWithSearch: Boolean = false,
+    startWithAll: Boolean = false
 ) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { BookShelfStore(context) }
@@ -87,7 +88,7 @@ fun BookShelfScreen(
     val opener = remember(context) { EpubOpener(context) }
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf(store.list()) }
-    var filter by remember { mutableStateOf(BookShelfFilter.defaultFilter(books)) }
+    var filter by remember { mutableStateOf(if (startWithAll) BookFilter.ALL else BookShelfFilter.defaultFilter(books)) }
     var searching by remember { mutableStateOf(startWithSearch) }
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(settings.shelfSort) }
