@@ -68,6 +68,24 @@ object SafeCbrArchive {
         }
     }
 
+    /** The header fields the safety checks read, so tests can build headers without a RAR file or mocks. */
+    internal data class Entry(
+        val fileName: String,
+        val fullUnpackSize: Long,
+        val fullPackSize: Long,
+        val isEncrypted: Boolean = false,
+        val isSplitBefore: Boolean = false,
+        val isSplitAfter: Boolean = false,
+        val isDirectory: Boolean = false
+    ) {
+        companion object {
+            fun of(header: FileHeader) = Entry(
+                header.fileName, header.fullUnpackSize, header.fullPackSize,
+                header.isEncrypted, header.isSplitBefore, header.isSplitAfter, header.isDirectory
+            )
+        }
+    }
+
     /** Package-visible for adversarial header regression tests without extracting user-controlled files. */
     internal class Inspection {
         val pages = ArrayList<String>()
@@ -76,7 +94,7 @@ object SafeCbrArchive {
         var imageBytes = 0L
         var selected: ByteArray? = null
 
-        fun add(header: FileHeader): String? {
+        fun add(header: Entry): String? {
             checkEntrySafety(header)
             val name = SafeCbzArchive.validateEntryName(header.fileName.replace('\\', '/'))
             if (!names.add(name.lowercase(Locale.ROOT))) reject("Duplicate archive path")
@@ -93,7 +111,7 @@ object SafeCbrArchive {
             return name
         }
 
-        private fun checkEntrySafety(header: FileHeader) {
+        private fun checkEntrySafety(header: Entry) {
             if (header.isSplitBefore || header.isSplitAfter) reject("Multi-volume comics are not supported")
             if (header.isEncrypted) reject("Encrypted comic entries are not supported")
         }
@@ -106,7 +124,7 @@ object SafeCbrArchive {
         private fun budgetSize(declared: Long, image: Boolean): Long =
             if (declared >= 0L) declared else if (image) MAX_IMAGE_BYTES else 0L
 
-        private fun checkImageSize(header: FileHeader) {
+        private fun checkImageSize(header: Entry) {
             val declared = header.fullUnpackSize
             val packed = header.fullPackSize
             if (declared == 0L || declared > MAX_IMAGE_BYTES) reject("Comic page exceeds the 64 MiB limit")
@@ -119,7 +137,7 @@ object SafeCbrArchive {
     private fun inspectHeaders(archive: Archive, headers: List<FileHeader>, wantedPage: String?): Pair<Index, ByteArray?> {
         val inspection = Inspection()
         for (header in headers) {
-            val pageName = inspection.add(header)
+            val pageName = inspection.add(Entry.of(header))
             if (pageName != null && pageName == wantedPage) {
                 inspection.selected = readBounded(archive, header)
             }
