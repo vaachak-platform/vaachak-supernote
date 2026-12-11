@@ -339,7 +339,8 @@ internal fun ComicShelfContent(
                 }
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val minWidth = if (isEink) 108f else 105f
+                    // Three large covers a row on the A5X.
+                    val minWidth = if (isEink) 170f else 105f
                     val columns = (maxWidth.value / minWidth).toInt().coerceIn(1, 8)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
@@ -497,23 +498,23 @@ private fun ComicCoverCard(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
             ) {
                 Text(comic.format, Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall)
+                    style = MaterialTheme.typography.labelMedium)
             }
             if (comic.lastPage > 0) {
                 Surface(modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)) {
                     Text("▶ Continue", Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }
-        Text(comic.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        Text(comic.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$percent% · ${comic.lastPage + 1}/${comic.pageCount}",
-                modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)

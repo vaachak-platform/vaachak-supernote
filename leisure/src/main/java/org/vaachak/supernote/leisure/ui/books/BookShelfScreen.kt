@@ -69,7 +69,8 @@ import org.vaachak.supernote.leisure.ui.CoverTile
 import org.vaachak.supernote.leisure.ui.loadBookCover
 
 private const val IMPORT_FAILED = "The book could not be imported."
-private const val CARD_MIN_WIDTH = 160f
+// Two large covers a row on the A5X (about 550 dp of shelf), three on wider screens.
+private const val CARD_MIN_WIDTH = 240f
 
 /** EPUB shelf: filter, search, sort, grid or list, import and remove. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -236,7 +237,7 @@ private fun BookList(
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 CoverTile(book.id, book.title, "Open ${book.title}", { loadBookCover(store, book) }, { onOpen(book) },
-                    Modifier.width(64.dp))
+                    Modifier.width(110.dp))
                 Column(Modifier.weight(1f)) { BookCaption(book, onOpen, onRemove) }
             }
             HorizontalDivider(color = Color.Black)
@@ -251,8 +252,8 @@ private fun BookCaption(book: BookShelfStore.Book, onOpen: (BookShelfStore.Book)
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(book.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.titleSmall)
-                book.author?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+                    style = MaterialTheme.typography.titleLarge)
+                book.author?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge) }
             }
             Box {
                 IconButton(onClick = { menu = true }) {
@@ -268,6 +269,6 @@ private fun BookCaption(book: BookShelfStore.Book, onOpen: (BookShelfStore.Book)
             }
         }
         EinkProgress(book.progression.toFloat())
-        Text(BookShelfFilter.statusLabel(book), style = MaterialTheme.typography.labelSmall)
+        Text(BookShelfFilter.statusLabel(book), style = MaterialTheme.typography.bodyMedium)
     }
 }
