@@ -88,6 +88,9 @@ android {
         // Real Skia-backed Bitmap/BitmapFactory, so comic pages and covers decode in JVM tests.
         unitTests.all { test ->
             test.systemProperty("robolectric.graphicsMode", "NATIVE")
+            // MockK loads its agent into the test JVM. Allow that in-process, so it does not depend on
+            // spawning a helper JVM (which fails on some local JDK setups), and without the JDK 21+ warning.
+            test.jvmArgs("-Djdk.attach.allowAttachSelf=true", "-XX:+EnableDynamicAgentLoading")
             // tools/supernote_screenshots.sh passes -Pvaachak.screenshots=<folder> for release pictures.
             providers.gradleProperty("vaachak.screenshots").orNull?.let { test.systemProperty("vaachak.screenshots.dir", it) }
         }
