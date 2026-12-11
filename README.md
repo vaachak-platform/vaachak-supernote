@@ -68,7 +68,7 @@ Requires JDK 21 and the Android SDK.
 
 - [User guide](docs/USER_GUIDE.md) and [installation](docs/INSTALL_INSTRUCTIONS.md)
 - [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
-- [Contributing](CONTRIBUTING.md), [quality gates](docs/QUALITY_GATES.md) and [release signing](docs/RELEASE_SIGNING.md)
+- [Contributing](CONTRIBUTING.md) and [quality gates](docs/QUALITY_GATES.md)
 - [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md) and [release record](docs/release/RELEASE_RECORD_1.0.0.md)
 
 ## License
