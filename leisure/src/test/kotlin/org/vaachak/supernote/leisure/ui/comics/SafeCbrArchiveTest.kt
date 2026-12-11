@@ -1,6 +1,10 @@
 package org.vaachak.supernote.leisure.ui.comics
 
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.CRC32
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -138,5 +142,52 @@ class SafeCbrArchiveTest {
                 SafeCbrArchive.Inspection().add(header(path))
             }
         }
+    }
+
+    @Test fun aRealStoredRarIsIndexedAndItsPagesRead() {
+        val file = File.createTempFile("stored", ".cbr")
+        try {
+            file.writeBytes(storedRar("pages/02.png" to "two", "pages/01.jpg" to "one!", "ComicInfo.xml" to "<x/>"))
+            val index = SafeCbrArchive.inspect(file)
+            assertEquals(listOf("pages/01.jpg", "pages/02.png"), index.pages)
+            assertEquals(7L, index.totalImageBytes)
+            assertEquals("one!", SafeCbrArchive.readPage(file, "pages/01.jpg").decodeToString())
+            assertThrows(SafeCbzArchive.UnsafeArchive::class.java) { SafeCbrArchive.readPage(file, "ComicInfo.xml") }
+        } finally {
+            assertTrue(file.delete())
+        }
+    }
+
+    /** A RAR 1.5 (RAR4) archive with stored, uncompressed entries, written by hand. */
+    private fun storedRar(vararg entries: Pair<String, String>): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00))
+        out.write(rarBlock(MAIN_HEADER, 0, ByteArray(6)))
+        for ((name, text) in entries) {
+            val data = text.toByteArray()
+            val nameBytes = name.toByteArray()
+            val crc = CRC32().apply { update(data) }.value.toInt()
+            val body = ByteBuffer.allocate(25 + nameBytes.size).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(data.size).putInt(data.size).put(2).putInt(crc).putInt(0x5A210000)
+                .put(20).put(0x30).putShort(nameBytes.size.toShort()).putInt(0x20).put(nameBytes)
+            out.write(rarBlock(FILE_HEADER, LONG_BLOCK, body.array()))
+            out.write(data)
+        }
+        out.write(rarBlock(END_OF_ARCHIVE, 0x4000, ByteArray(0)))
+        return out.toByteArray()
+    }
+
+    private fun rarBlock(type: Int, flags: Int, body: ByteArray): ByteArray {
+        val rest = ByteBuffer.allocate(5 + body.size).order(ByteOrder.LITTLE_ENDIAN)
+            .put(type.toByte()).putShort(flags.toShort()).putShort((7 + body.size).toShort()).put(body).array()
+        val crc = CRC32().apply { update(rest) }.value.toInt() and 0xffff
+        return ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(crc.toShort()).array() + rest
+    }
+
+    private companion object {
+        const val MAIN_HEADER = 0x73
+        const val FILE_HEADER = 0x74
+        const val END_OF_ARCHIVE = 0x7b
+        const val LONG_BLOCK = 0x8000
     }
 }
