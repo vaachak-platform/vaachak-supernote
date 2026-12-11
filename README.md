@@ -64,20 +64,11 @@ Requires JDK 21 and the Android SDK.
 
 `minSdk` is 27 and lint treats `NewApi` as an error, so nothing newer than Android 8.1 can be called without a version check. Also run `./gradlew detekt` and `./gradlew :core:lintDebug :leisure:lintDebug` before pushing; see [contributing](CONTRIBUTING.md).
 
-## Release (signed, GitHub)
-
-Same script format as `tenseven-cosgrove`. The key stays on the maintainer's machine; see [release signing](docs/RELEASE_SIGNING.md).
-
-```bash
-bash tools/build-release.sh KEYSTORE ALIAS VERSION [VERSION_CODE]
-# example: bash tools/build-release.sh ~/.config/vaachak/signing/vaachak-supernote-release.p12 vaachak-supernote 1.0.0
-```
-
 ## Documentation
 
 - [User guide](docs/USER_GUIDE.md) and [installation](docs/INSTALL_INSTRUCTIONS.md)
 - [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
-- [Contributing](CONTRIBUTING.md), [quality gates](docs/QUALITY_GATES.md) and [release signing](docs/RELEASE_SIGNING.md)
+- [Contributing](CONTRIBUTING.md) and [quality gates](docs/QUALITY_GATES.md)
 - [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md) and [release record](docs/release/RELEASE_RECORD_1.0.0.md)
 
 ## License
