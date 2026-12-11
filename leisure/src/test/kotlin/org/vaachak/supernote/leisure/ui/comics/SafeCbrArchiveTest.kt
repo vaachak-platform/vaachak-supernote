@@ -1,8 +1,5 @@
 package org.vaachak.supernote.leisure.ui.comics
 
-import com.github.junrar.rarfile.FileHeader
-import io.mockk.every
-import io.mockk.mockk
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,15 +33,7 @@ class SafeCbrArchiveTest {
         splitBefore: Boolean = false,
         splitAfter: Boolean = false,
         directory: Boolean = false
-    ): FileHeader = mockk {
-        every { fileName } returns name
-        every { fullUnpackSize } returns unpacked
-        every { fullPackSize } returns packed
-        every { isEncrypted } returns encrypted
-        every { isSplitBefore } returns splitBefore
-        every { isSplitAfter } returns splitAfter
-        every { isDirectory } returns directory
-    }
+    ) = SafeCbrArchive.Entry(name, unpacked, packed, encrypted, splitBefore, splitAfter, directory)
 
     @Test fun validHeaderIsIndexedAndMetadataIsIgnored() {
         val catalog = SafeCbrArchive.Inspection()
