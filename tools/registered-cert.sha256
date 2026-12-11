@@ -1,3 +1,4 @@
 # SHA-256 of the release signing certificate registered for org.vaachak.supernote.leisure in the
 # Android Developer Console. Public, not a secret. Put the 64 hex digits (colons allowed) on the line below.
 # keytool -list -v -keystore ~/.config/vaachak/signing/vaachak-supernote-release.p12 -alias vaachak-supernote | grep SHA256
+7ff802ea722d7192a738cc0447e57773134e8a5a9e14d77959f365d9c9548cb5
