@@ -13,6 +13,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.platform.testTag
 import org.vaachak.supernote.core.ui.EinkToolbarButton
+import org.vaachak.supernote.core.ui.EinkChip
+import org.vaachak.supernote.core.ui.EinkIconButton
+import org.vaachak.supernote.core.ui.EinkPrimaryButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -48,7 +53,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -62,12 +66,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -75,8 +74,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,8 +117,8 @@ import org.vaachak.supernote.core.model.ComicReadingDirection
 import org.vaachak.supernote.core.model.ComicReadingMode
 
 /**
- * Comics shelf mirrors Books' navigation vocabulary: Schedule for reading,
- * Folder for the entire collection, and Search / Sort only for the folder view.
+ * Comics shelf is laid out like the Books shelf: a header with the count, Search and
+ * Sort, "Reading" / "All" chips, large covers with large titles, and an "Add comic" button.
  * The EPUB Books screen and its behaviors are not modified.
  */
 @Composable
@@ -313,153 +310,122 @@ internal fun ComicShelfContent(
     val visible = ComicShelfFiltering.visible(comics, selectedTab, query, sort)
     val contentColor = if (isEink) Color.Black else MaterialTheme.colorScheme.onBackground
 
-    Column(modifier.fillMaxSize()) {
-        ComicShelfToolbar(
-            selectedTab = selectedTab,
-            query = query,
-            isSearchActive = isSearchActive,
-            sortMenu = sortMenu,
-            contentColor = contentColor,
-            onSelectTab = { tab ->
-                selectedTab = tab
-                if (tab == 0) { isSearchActive = false; query = "" }
-            },
-            onSearchChange = { isSearchActive = it; if (!it) query = "" },
-            onQueryChange = { query = it },
-            onSortMenuChange = { sortMenu = it },
-            onSortChange = { sort = it; sortMenu = false }
-        )
-        HorizontalDivider(color = contentColor.copy(alpha = 0.1f))
-        if (onFolder != null && selectedTab == 1) TextButton(onClick = onFolder, enabled = !busy) { Text("Import image folder") }
-        if (message != null) {
-            Text(message, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (visible.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (selectedTab == 0) "No recently read comics." else if (query.isNotBlank())
-                        "No comics match your search." else "No comics yet. Tap + to add a comic.")
+    Box(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ComicShelfHeader(
+                count = comics.size,
+                sortMenu = sortMenu,
+                onSearch = { isSearchActive = !isSearchActive; if (!isSearchActive) query = "" },
+                onSortMenuChange = { sortMenu = it },
+                onSortChange = { sort = it; sortMenu = false }
+            )
+            if (isSearchActive) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text("Search comics") },
+                    trailingIcon = {
+                        IconButton(onClick = { isSearchActive = false; query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear comic search")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Black, unfocusedBorderColor = Color.Black, cursorColor = Color.Black,
+                        focusedLabelColor = Color.Black
+                    )
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                EinkChip("Reading", selectedTab == 0, { selectedTab = 0; isSearchActive = false; query = "" },
+                    Modifier.semantics { contentDescription = "Recently read comics" })
+                EinkChip("All", selectedTab == 1, { selectedTab = 1 }, Modifier.semantics { contentDescription = "All comics" })
+                Spacer(Modifier.weight(1f))
+                if (onFolder != null && selectedTab == 1) TextButton(onClick = onFolder, enabled = !busy) {
+                    Text("Import image folder", color = Color.Black, fontWeight = FontWeight.SemiBold)
                 }
-            } else {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    // Three large covers a row on the A5X.
-                    val minWidth = if (isEink) 170f else 105f
-                    val columns = (maxWidth.value / minWidth).toInt().coerceIn(1, 8)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(visible, key = { it.id }) { comic ->
-                            ComicCoverCard(comic, loadCover, onOpen, onRemove, onRelink)
+            }
+            if (message != null) {
+                Text(message, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (visible.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(if (selectedTab == 0) "No recently read comics." else if (query.isNotBlank())
+                            "No comics match your search." else "No comics yet. Tap + to add a comic.",
+                            style = MaterialTheme.typography.bodyLarge)
+                    }
+                } else {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        // Same cover size as the Books shelf: about three a row on the A5X.
+                        val columns = (maxWidth.value / COVER_MIN_WIDTH).toInt().coerceIn(2, 6)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 100.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(22.dp)
+                        ) {
+                            items(visible, key = { it.id }) { comic ->
+                                ComicCoverCard(comic, loadCover, onOpen, onRemove, onRelink)
+                            }
                         }
                     }
                 }
             }
-            if (selectedTab == 1) {
-                Button(
-                    onClick = onImport, enabled = !busy,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(16.dp)
-                        .then(if (busy) Modifier.width(108.dp).height(56.dp) else Modifier.size(56.dp))
-                        .semantics { contentDescription = "Import CBZ or CBR comic" }
-                ) {
-                    if (busy) Text("Importing…", style = MaterialTheme.typography.labelSmall)
-                    else Icon(Icons.Default.Add, contentDescription = null)
-                }
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (selectedTab == 0) "Recent Reading: ${readingComics.size}"
+                     else "Total Comics: ${comics.size}",
+                    style = MaterialTheme.typography.bodySmall, color = contentColor)
+                Text("${visible.size}/${if (selectedTab == 0) readingComics.size else comics.size}",
+                    style = MaterialTheme.typography.bodySmall, color = contentColor)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (selectedTab == 0) "Recent Reading: ${readingComics.size}"
-                 else "Total Comics: ${comics.size}",
-                style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = 0.65f))
-            Text("${visible.size}/${if (selectedTab == 0) readingComics.size else comics.size}",
-                style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = 0.65f))
+        if (selectedTab == 1) {
+            EinkPrimaryButton(
+                label = if (busy) "Importing…" else "Add comic",
+                icon = Icons.Filled.Add,
+                enabled = !busy,
+                onClick = onImport,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
+                    .semantics { contentDescription = "Import CBZ or CBR comic" }
+            )
         }
     }
 }
 
-/** Books-style shelf actions are intentionally separate from the library grid's state machine. */
+private const val COVER_MIN_WIDTH = 240f
+
+/** Title, count, search and sort, laid out like the Books shelf. */
 @Composable
-private fun ComicShelfToolbar(
-    selectedTab: Int,
-    query: String,
-    isSearchActive: Boolean,
+private fun ComicShelfHeader(
+    count: Int,
     sortMenu: Boolean,
-    contentColor: Color,
-    onSelectTab: (Int) -> Unit,
-    onSearchChange: (Boolean) -> Unit,
-    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
     onSortMenuChange: (Boolean) -> Unit,
     onSortChange: (String) -> Unit
 ) {
-    Row(
-            modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = { onSelectTab(0) },
-                modifier = Modifier.semantics { contentDescription = "Recently read comics" }
-            ) {
-                Icon(if (selectedTab == 0) Icons.Filled.Schedule else Icons.Outlined.Schedule,
-                    contentDescription = null, tint = contentColor)
-            }
-            IconButton(
-                onClick = { onSelectTab(1) },
-                modifier = Modifier.semantics { contentDescription = "All comics" }
-            ) {
-                Icon(if (selectedTab == 1) Icons.Filled.Folder else Icons.Outlined.Folder,
-                    contentDescription = null, tint = contentColor)
-            }
-            Spacer(Modifier.weight(1f))
-            if (selectedTab == 1) {
-                if (isSearchActive) {
-                    TextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        placeholder = { Text("Search comics") },
-                        modifier = Modifier.weight(1f).height(50.dp),
-                        singleLine = true,
-                        trailingIcon = {
-                            IconButton(onClick = { onSearchChange(false) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear comic search")
-                            }
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
-                        )
-                    )
-                } else {
-                    IconButton(
-                        onClick = { onSearchChange(true) },
-                        modifier = Modifier.semantics { contentDescription = "Search comics" }
-                    ) { Icon(Icons.Default.Search, contentDescription = null, tint = contentColor) }
-                    Box {
-                        IconButton(
-                            onClick = { onSortMenuChange(true) },
-                            modifier = Modifier.semantics { contentDescription = "Sort comics" }
-                        ) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, tint = contentColor) }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { onSortMenuChange(false) }) {
-                            listOf(
-                                "Progress" to "Sort by Progress",
-                                "Recent" to "Sort by Recent",
-                                "Title" to "Sort by Title"
-                            ).forEach { (key, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    onSortChange(key)
-                                })
-                            }
-                        }
-                    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Comics", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(if (count == 1) "1 comic on this Supernote" else "$count comics on this Supernote",
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        EinkIconButton(Icons.Default.Search, "Search comics", onSearch)
+        Box {
+            EinkIconButton(Icons.AutoMirrored.Filled.Sort, "Sort comics", { onSortMenuChange(true) })
+            DropdownMenu(expanded = sortMenu, onDismissRequest = { onSortMenuChange(false) }) {
+                listOf(
+                    "Progress" to "Sort by Progress",
+                    "Recent" to "Sort by Recent",
+                    "Title" to "Sort by Title"
+                ).forEach { (key, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { onSortChange(key) })
                 }
             }
         }
+    }
 }
 
 @Composable
@@ -514,11 +480,11 @@ private fun ComicCoverCard(
                 }
             }
         }
-        Text(comic.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+        Text(comic.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$percent% · ${comic.lastPage + 1}/${comic.pageCount}",
-                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)
