@@ -1,6 +1,6 @@
 # Vaachak for Supernote v1.0.0 release record
 
-**Status: release candidate.** The version PR is open. The signed APK, checksum and GitHub release are added below once the maintainer has built, verified and published them. Signing is local; CI holds no signing secrets.
+**Status: published** on December 10, 2026 as [v1.0.0](https://github.com/vaachak-platform/vaachak-supernote/releases/tag/v1.0.0). The maintainer built, signed and verified the APK locally; CI holds no signing secrets.
 
 ## Released scope
 
@@ -14,19 +14,21 @@ EPUB books and CBZ / CBR / image-folder comics on the A5X and A6X (Android 8.1),
 - [PR #18](https://github.com/vaachak-platform/vaachak-supernote/pull/18) merged: every Wikisource book per language, A to Z, and larger catalog text. All seven checks passed. Owner confirmed Wikisource Gujarati listing, search and download on the A5X.
 - Owner confirmed ManyBooks downloads on the A5X. Project Gutenberg and Standard Ebooks downloads after the PR #17 fixes are part of the release smoke test (step 4).
 - [PR #19](https://github.com/vaachak-platform/vaachak-supernote/pull/19) merged: version 1.0.0, release notes and this record. All seven checks passed.
-- Release tooling PR: the tenseven-cosgrove release script format, version code 10000 (MAJOR*10000 + MINOR*100 + PATCH), and a check against the registered certificate.
+- [PR #20](https://github.com/vaachak-platform/vaachak-supernote/pull/20) merged: the tenseven-cosgrove release script format, version code 10000 (MAJOR*10000 + MINOR*100 + PATCH), and a check against the registered certificate.
+- [PR #21](https://github.com/vaachak-platform/vaachak-supernote/pull/21) and [PR #22](https://github.com/vaachak-platform/vaachak-supernote/pull/22) merged: unit tests no longer need MockK, so the release build's tests run on the maintainer's machine.
+- [PR #23](https://github.com/vaachak-platform/vaachak-supernote/pull/23) and [PR #24](https://github.com/vaachak-platform/vaachak-supernote/pull/24) merged: larger covers and titles on the shelves, titles on Home, Home's "All" links open the full shelves, and the Comics shelf laid out like Books. All seven checks passed.
 
 ## Release artifact
 
-To be filled in from the local signed build.
+From the local signed build, as uploaded to the GitHub release.
 
 | Item | Value |
 | --- | --- |
-| Source commit / v1.0.0 tag | _pending_ |
+| Source commit / v1.0.0 tag | `58a12bf7c4e1c46ca2b082cf8a0b36fd065ba381` |
 | Application ID | `org.vaachak.supernote.leisure` |
 | Version | `1.0.0` / code `10000` |
-| APK | `VaachakSupernote-1.0.0.apk` (_size pending_) |
-| APK SHA-256 | _pending_ |
+| APK | `VaachakSupernote-1.0.0.apk` (3,926,119 bytes) |
+| APK SHA-256 | `52785915a1db4e67378f1730344e804571c8d4f849b0f83a81e88edb69fa50c9` |
 | Registered certificate SHA-256 | `7ff802ea722d7192a738cc0447e57773134e8a5a9e14d77959f365d9c9548cb5` (the app's own key, alias `vaachak-supernote`) |
 
 ## Release steps
