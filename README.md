@@ -51,7 +51,7 @@ The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to i
 
 ## Install on a Supernote
 
-See [installation](docs/INSTALL_INSTRUCTIONS.md). Signed APKs and `SHA256SUMS.txt` are on the [Releases](https://github.com/vaachak-platform/vaachak-supernote/releases) page. Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
+See [installation](docs/INSTALL_INSTRUCTIONS.md). Signed APKs and `SHA256SUMS` are on the [Releases](https://github.com/vaachak-platform/vaachak-supernote/releases) page. Test APKs come from the latest **Android CI** run (artifact `vaachak-supernote-debug-apk`).
 
 ## Build
 
@@ -63,6 +63,15 @@ Requires JDK 21 and the Android SDK.
 ```
 
 `minSdk` is 27 and lint treats `NewApi` as an error, so nothing newer than Android 8.1 can be called without a version check. Also run `./gradlew detekt` and `./gradlew :core:lintDebug :leisure:lintDebug` before pushing; see [contributing](CONTRIBUTING.md).
+
+## Release (signed, GitHub)
+
+Same script format as `tenseven-cosgrove`. The key stays on the maintainer's machine; see [release signing](docs/RELEASE_SIGNING.md).
+
+```bash
+bash tools/build-release.sh KEYSTORE ALIAS VERSION [VERSION_CODE]
+# example: bash tools/build-release.sh ~/.config/vaachak/signing/vaachak-supernote-release.p12 vaachak-supernote 1.0.0
+```
 
 ## Documentation
 

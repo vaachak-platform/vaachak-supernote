@@ -9,3 +9,5 @@ captures/
 *.jks
 *.keystore
 /screenshots/
+keystore.properties
+*.p12
