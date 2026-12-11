@@ -83,11 +83,14 @@ fun HomeScreen(
         if (recentBooks.isNotEmpty()) {
             ShelfRow("Recent books", "All books", { onGo(Section.BOOKS) }) {
                 recentBooks.forEach { book ->
-                    CoverTile(
-                        key = book.id, title = book.title, description = "Open ${book.title}",
-                        load = { loadBookCover(books, book) }, onClick = { onOpenBook(book) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CoverTile(
+                            key = book.id, title = book.title, description = "Open ${book.title}",
+                            load = { loadBookCover(books, book) }, onClick = { onOpenBook(book) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        CoverCaption(book.title, book.author)
+                    }
                 }
                 repeat(RECENT_COUNT - recentBooks.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -95,11 +98,14 @@ fun HomeScreen(
         if (recentComics.isNotEmpty()) {
             ShelfRow("Recent comics", "All comics", { onGo(Section.COMICS) }) {
                 recentComics.forEach { comic ->
-                    CoverTile(
-                        key = comic.id, title = comic.title, description = "Open comic ${comic.title}",
-                        load = { loadComicCover(comics, comic) }, onClick = { onOpenComic(comic.id) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CoverTile(
+                            key = comic.id, title = comic.title, description = "Open comic ${comic.title}",
+                            load = { loadComicCover(comics, comic) }, onClick = { onOpenComic(comic.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        CoverCaption(comic.title, "${comic.lastPage + 1} / ${comic.pageCount} pages")
+                    }
                 }
                 repeat(RECENT_COUNT - recentComics.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -159,6 +165,18 @@ private fun ShelfRow(
             TextButton(onClick = onAll) { Text("$allLabel ›", fontWeight = FontWeight.SemiBold) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), content = covers)
+    }
+}
+
+/** Title (two lines) and author or progress under a Home shelf cover. */
+@Composable
+private fun CoverCaption(title: String, detail: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        detail?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

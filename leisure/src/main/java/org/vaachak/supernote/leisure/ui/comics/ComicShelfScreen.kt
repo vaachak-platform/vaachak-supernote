@@ -129,7 +129,8 @@ fun ComicShelfScreen(
     vaultId: String,
     isEink: Boolean,
     onOpenComic: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    startWithAll: Boolean = false
 ) = androidx.compose.runtime.key(vaultId) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { ComicShelfStore(context) }
@@ -184,7 +185,7 @@ fun ComicShelfScreen(
     }
 
     ComicShelfContent(
-        comics = comics, isEink = isEink, busy = busy, message = message,
+        comics = comics, isEink = isEink, busy = busy, message = message, startWithAll = startWithAll,
         onImport = { relinkId = null; launcher.launch(ComicDocumentTypes.pickerMimeTypes.copyOf()) },
         onFolder = { relinkId = null; folderLauncher.launch(null) },
         onRelink = { comic ->
@@ -292,9 +293,12 @@ internal fun ComicShelfContent(
     modifier: Modifier = Modifier,
     loadCover: (suspend (ComicShelfStore.Comic) -> Bitmap?)? = null,
     onFolder: (() -> Unit)? = null,
-    onRelink: ((ComicShelfStore.Comic) -> Unit)? = null
+    onRelink: ((ComicShelfStore.Comic) -> Unit)? = null,
+    startWithAll: Boolean = false
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(1) } // Books opens Folder by default.
+    // Home's "All comics" always lands on the full shelf (tab 1), whatever tab was last used.
+    LaunchedEffect(startWithAll) { if (startWithAll) selectedTab = 1 }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf("Recent") }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
@@ -339,7 +343,8 @@ internal fun ComicShelfContent(
                 }
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val minWidth = if (isEink) 108f else 105f
+                    // Three large covers a row on the A5X.
+                    val minWidth = if (isEink) 170f else 105f
                     val columns = (maxWidth.value / minWidth).toInt().coerceIn(1, 8)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
@@ -497,23 +502,23 @@ private fun ComicCoverCard(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
             ) {
                 Text(comic.format, Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelSmall)
+                    style = MaterialTheme.typography.labelMedium)
             }
             if (comic.lastPage > 0) {
                 Surface(modifier = Modifier.align(Alignment.BottomStart).padding(4.dp),
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f)) {
                     Text("▶ Continue", Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }
-        Text(comic.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        Text(comic.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$percent% · ${comic.lastPage + 1}/${comic.pageCount}",
-                modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)

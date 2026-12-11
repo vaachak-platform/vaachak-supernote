@@ -93,6 +93,22 @@ class ComicShelfUiTest {
         compose.onNodeWithContentDescription("Open comic Not Started").assertExists()
     }
 
+    @Test fun homesAllComicsLinkOpensTheFullShelf() {
+        val comics = listOf(
+            ComicShelfStore.Comic("fresh", "Not Started", "content://test/fresh", 12, 0),
+            ComicShelfStore.Comic("started", "Started Today", "content://test/started", 12, 0,
+                lastOpenedAt = 1732400000000L)
+        )
+        compose.setContent {
+            MaterialTheme {
+                ComicShelfContent(comics = comics, isEink = true, busy = false, message = null,
+                    onImport = {}, onOpen = {}, onRemove = {}, startWithAll = true)
+            }
+        }
+        compose.onNodeWithContentDescription("Open comic Not Started").assertExists()
+        compose.onNodeWithContentDescription("Open comic Started Today").assertExists()
+    }
+
     @Test fun comicsShelfUsesBooksStyleSortMenuWithoutStatusChips() {
         compose.setContent {
             MaterialTheme {
