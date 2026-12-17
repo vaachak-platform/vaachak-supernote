@@ -4,7 +4,7 @@ import android.content.Context
 
 /**
  * App-level preferences (distinct from the reader's per-document display settings). A thin,
- * SharedPreferences-backed value store surfaced by [SettingsActivity] and read by the features that
+ * SharedPreferences-backed value store and read by the features that
  * the preference governs. Named `AppSettings` to avoid colliding with `android.provider.Settings`.
  */
 object AppSettings {
@@ -19,9 +19,6 @@ object AppSettings {
     private const val KEY_TOOLBAR_ON_LEFT = "toolbar_on_left"
     private const val KEY_TOOL_TIPS = "tool_tips"
     private const val KEY_AUTO_TURN_INTERVAL_SEC = "auto_turn_interval_sec"
-    private const val KEY_OPDS_URL = "opds_url"
-    private const val KEY_OPDS_USER = "opds_user"
-    private const val KEY_OPDS_PASSWORD = "opds_password"
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -108,7 +105,7 @@ object AppSettings {
      * (UPD-FR6/FR8). On by default — a sideloaded build has no store to deliver fixes, so surfacing
      * them is the floor; the check is a single on-launch request, never background polling.
      */
-    fun autoUpdateCheck(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_UPDATE_CHECK, true)
+    fun autoUpdateCheck(c: Context): Boolean = false
 
     fun setAutoUpdateCheck(c: Context, value: Boolean) =
         prefs(c).edit().putBoolean(KEY_AUTO_UPDATE_CHECK, value).apply()
@@ -119,7 +116,7 @@ object AppSettings {
      * explicit opt-in is surprising and uses data. Only effective while [autoUpdateCheck] is on
      * ([autoInstallEffective]); Android still shows its own final install confirmation.
      */
-    fun autoInstallUpdates(c: Context): Boolean = prefs(c).getBoolean(KEY_AUTO_INSTALL_UPDATES, false)
+    fun autoInstallUpdates(c: Context): Boolean = false
 
     fun setAutoInstallUpdates(c: Context, value: Boolean) =
         prefs(c).edit().putBoolean(KEY_AUTO_INSTALL_UPDATES, value).apply()
@@ -142,38 +139,4 @@ object AppSettings {
 
     fun setUpdateLastCheckMs(c: Context, ms: Long) =
         prefs(c).edit().putLong(KEY_UPDATE_LAST_CHECK_MS, ms).apply()
-
-    // ---- OPDS library: calibre content server / Calibre-Web (ADR-INKREAD-0016, #175) ----
-
-    /**
-     * The catalog server's address, as the reader typed it ("" = no library configured, which is
-     * what hides the Home entry). [OpdsController.catalogRoot] normalizes it before use, so a bare
-     * host is fine here.
-     */
-    fun opdsUrl(c: Context): String = prefs(c).getString(KEY_OPDS_URL, "").orEmpty()
-
-    fun setOpdsUrl(c: Context, value: String) =
-        prefs(c).edit().putString(KEY_OPDS_URL, value.trim()).apply()
-
-    /** Basic-auth username; "" when the server allows anonymous access (calibre's default). */
-    fun opdsUser(c: Context): String = prefs(c).getString(KEY_OPDS_USER, "").orEmpty()
-
-    fun setOpdsUser(c: Context, value: String) =
-        prefs(c).edit().putString(KEY_OPDS_USER, value.trim()).apply()
-
-    /**
-     * Basic-auth password, stored **in plain text** like every other preference here.
-     *
-     * That is a deliberate, disclosed choice rather than an oversight (ADR-INKREAD-0016 Decision 4):
-     * on a sideloaded app that already holds MANAGE_EXTERNAL_STORAGE on a single-user device, a
-     * keystore wrapper would raise the effort of an attack who is already inside by approximately
-     * nothing. The Settings screen says so plainly instead of implying a protection that is not there.
-     */
-    fun opdsPassword(c: Context): String = prefs(c).getString(KEY_OPDS_PASSWORD, "").orEmpty()
-
-    fun setOpdsPassword(c: Context, value: String) =
-        prefs(c).edit().putString(KEY_OPDS_PASSWORD, value).apply()
-
-    /** Whether a library is configured at all — gates the Home entry point. */
-    fun opdsConfigured(c: Context): Boolean = opdsUrl(c).isNotBlank()
 }

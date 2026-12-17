@@ -56,11 +56,10 @@ object FallbackFonts {
                     // Exception, not RuntimeException: readBytes throws IOException on a mid-read
                     // failure (TOCTOU after the canRead check), and one bad candidate must never
                     // abort the loop — or propagate out and kill the book open.
-                    Log.e(TAG, "register ${c.path}#${c.ttcIndex} failed: ${e.message}")
+                    Log.e(TAG, "Fallback font registration failed")
                     false
                 }
                 if (ok && c.cjk) cjkDone = true
-                Log.i(TAG, "fallback ${c.path}#${c.ttcIndex} → $ok")
             }
             registered = true
         }

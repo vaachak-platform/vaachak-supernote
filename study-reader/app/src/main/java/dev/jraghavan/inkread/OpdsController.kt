@@ -1,7 +1,6 @@
 package dev.jraghavan.inkread
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.net.URL
@@ -83,11 +82,9 @@ class OpdsController(private val context: Context) {
             HttpFetch.getTextWithStatus(url, USER_AGENT, ACCEPT, TIMEOUT_MS, MAX_CATALOG_BYTES, auth())
         val xml = response.body ?: return failureFor(response.status)
         val json = runCatching { NativeBridge.nativeOpdsParseCatalog(xml) }.getOrElse {
-            Log.e(TAG, "catalog parse failed: ${it.message}")
             return Fetch.NotACatalog
         }
         val catalog = runCatching { parseCatalog(json, url) }.getOrElse {
-            Log.e(TAG, "catalog decode failed: ${it.message}")
             return Fetch.NotACatalog
         }
         return if (catalog.isCatalog) Fetch.Ok(catalog) else Fetch.NotACatalog
@@ -115,9 +112,8 @@ class OpdsController(private val context: Context) {
         return dest
     }
 
-    /** The configured server's Basic credential, or null when the server needs no login. */
-    private fun auth(): String? =
-        HttpFetch.basicAuth(AppSettings.opdsUser(context), AppSettings.opdsPassword(context))
+    /** Offline Study does not configure or store catalog credentials. */
+    private fun auth(): String? = null
 
     /** Turn the core's catalog JSON into the model, resolving every href against [base]. */
     private fun parseCatalog(json: String, base: String): Catalog {

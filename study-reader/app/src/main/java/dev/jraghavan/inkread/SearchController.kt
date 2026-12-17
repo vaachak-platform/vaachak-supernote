@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
 import android.text.InputType
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -131,7 +130,7 @@ class SearchController(private val host: Host) {
                 val matches = try {
                     WireCodec.decodeSearch(NativeBridge.nativeSearchPage(handle, page, q))
                 } catch (e: RuntimeException) {
-                    Log.e(TAG, "search p$page failed: ${e.message}"); emptyList()
+                    emptyList()
                 }
                 for (m in matches) {
                     found.add(SearchHit(page, m))

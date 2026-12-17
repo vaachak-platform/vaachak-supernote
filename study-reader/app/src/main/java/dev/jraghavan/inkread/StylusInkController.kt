@@ -93,7 +93,7 @@ class StylusInkController(private val host: Host) {
     private val inkFlush = Runnable {
         val h = host.docHandle
         if (h != 0L) host.engineExecute {
-            try { NativeBridge.nativeInkSave(h) } catch (e: RuntimeException) { Log.e(TAG, "ink flush failed: ${e.message}") }
+            try { NativeBridge.nativeInkSave(h) } catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed") }
         }
     }
 
@@ -315,15 +315,10 @@ class StylusInkController(private val host: Host) {
             NativeBridge.nativeInkBeginStroke(host.docHandle, coreTool, color, widthNorm, System.currentTimeMillis())
             NativeBridge.nativeInkAddPoints(host.docHandle, toNormPoints(raw))
             NativeBridge.nativeInkEndStroke(host.docHandle)
-            Log.i(
-                TAG,
-                "stroke: tool=${host.activeTool} width=${if (isHl) HIGHLIGHT_WIDTH_PX else penWidthPx}px" +
-                    " points=${raw.size / 2}",
-            )
             scheduleInkFlush() // deferred autosave: persist on a trailing debounce, not this fsync
             host.diag { "DIAG commitStroke OK ${raw.size / 2} pts tool=${host.activeTool} → core page ${host.currentPage}" }
         } catch (e: RuntimeException) {
-            Log.e(TAG, "ink commit failed: ${e.message}")
+            Log.e(TAG, "Ink commit failed")
         }
         // Highlighter's firmware EMR ink is suppressed (we drew the live band ourselves), so bake it
         // from the core now. Pen rides the firmware overlay and bakes on the next full render.
@@ -402,7 +397,7 @@ class StylusInkController(private val host: Host) {
                 NativeBridge.nativeInkEndStroke(host.docHandle)
                 scheduleInkFlush() // deferred autosave: persist on a trailing debounce, not this fsync
             } catch (e: RuntimeException) {
-                Log.e(TAG, "erase failed: ${e.message}")
+                Log.e(TAG, "Ink erase failed")
             }
         }
         // Always restore the page from the core, on every path (#158). The live band we drew is

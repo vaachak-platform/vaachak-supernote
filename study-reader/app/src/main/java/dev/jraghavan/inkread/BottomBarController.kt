@@ -6,7 +6,6 @@ import android.app.Dialog
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -439,7 +438,6 @@ class BottomBarController(private val host: Host) {
             val toc = try {
                 WireCodec.decodeToc(NativeBridge.nativeToc(host.docHandle))
             } catch (e: RuntimeException) {
-                Log.e(TAG, "toc failed: ${e.message}")
                 emptyList()
             }
             runOnUiThread {
@@ -460,7 +458,7 @@ class BottomBarController(private val host: Host) {
             val pages = try {
                 NativeBridge.nativeInkPages(host.docHandle)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "ink pages failed: ${e.message}"); IntArray(0)
+                IntArray(0)
             }
             val items = pages.map { p ->
                 val count = try {
@@ -573,7 +571,7 @@ class BottomBarController(private val host: Host) {
     /** Return to the home screen (RR16), leaving the reader. */
     private fun goHome() {
         activity.startActivity(
-            Intent(activity, HomeActivity::class.java)
+            Intent(activity, StudyHomeActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
         activity.finish()
@@ -596,7 +594,6 @@ class BottomBarController(private val host: Host) {
         val name = Books.disambiguatingFileName(title, file.name)
         // Say which way it went. "Nothing shown" is the correct answer when the file is named after
         // its title, and is indistinguishable from a broken line unless the log states the reason.
-        Log.i(TAG, "file name line: file=${file.name} title=$title -> ${name ?: "(same, hidden)"}")
         if (name == null) return null
         return TextView(activity).apply {
             text = name

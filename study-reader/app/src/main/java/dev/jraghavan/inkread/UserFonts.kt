@@ -49,7 +49,6 @@ object UserFonts {
     fun faceNames(): List<String> = try {
         NativeBridge.nativeFontNames().split("\n").filter { it.isNotBlank() }
     } catch (e: RuntimeException) {
-        Log.e(TAG, "font names failed: ${e.message}")
         emptyList()
     }
 
@@ -62,7 +61,6 @@ object UserFonts {
         try {
             NativeBridge.nativeClearReadingFonts()
         } catch (e: RuntimeException) {
-            Log.e(TAG, "clear failed: ${e.message}")
             return
         }
         for (f in files(context)) {
@@ -71,10 +69,8 @@ object UserFonts {
             } catch (e: Exception) {
                 // Exception, not RuntimeException: readBytes throws IOException if the file goes
                 // away mid-read, and one bad font must never abort the rest of the list.
-                Log.e(TAG, "register ${f.name} failed: ${e.message}")
                 -1
             }
-            if (id < 0) Log.w(TAG, "not a usable font, skipped: ${f.name}")
         }
     }
 
@@ -96,7 +92,7 @@ object UserFonts {
                 dest.outputStream().use { out -> Books.copyCapped(input, out, MAX_BYTES) }
             } ?: false
         } catch (e: Exception) {
-            Log.e(TAG, "import failed: ${e.message}")
+            Log.e(TAG, "Font import failed")
             false
         }
         if (!copied || dest.length() == 0L) {
@@ -108,7 +104,7 @@ object UserFonts {
         val usable = try {
             NativeBridge.nativeRegisterReadingFont(displayName(dest), dest.readBytes()) >= 0
         } catch (e: Exception) {
-            Log.e(TAG, "validate failed: ${e.message}")
+            Log.e(TAG, "Font validation failed")
             false
         }
         register(context) // rebuild the registry either way, so ids stay in directory order

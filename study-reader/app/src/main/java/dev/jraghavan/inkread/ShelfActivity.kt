@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -57,7 +56,6 @@ class ShelfActivity : Activity() {
         Books.sweepPartialDownloads(this)
         val entries = ordered(Books.list(this))
         val books = entries.map { it.file }
-        logShelf(entries)
         column.removeAllViews()
         column.addView(header(books))
 
@@ -114,21 +112,6 @@ class ShelfActivity : Activity() {
             sort,
         )
 
-    /**
-     * Report the order **with the keys it was ordered on**.
-     *
-     * Logging the resulting sequence alone was useless: on a small shelf the three orders can
-     * coincide, so a list that was never sorted is indistinguishable from one that was. The keys
-     * are the evidence — with them, a wrong order is visible from the log alone.
-     */
-    private fun logShelf(entries: List<Books.ShelfEntry>) {
-        val rows = entries.take(5).joinToString(" | ") {
-            "${it.file.name} sz=${Books.humanSize(it.size)} opened=${it.opened} " +
-                "notes=${Books.hasNotes(it.file)} named=${Books.disambiguatingFileName(it.title, it.file.name) != null}"
-        }
-        Log.i(TAG, "shelf: ${entries.size} books, sort=$sort — $rows")
-    }
-
     /** Pick an order. Three plain words; the active one is inked, the rest recede. */
     private fun sortRow(): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -153,7 +136,6 @@ class ShelfActivity : Activity() {
         contentDescription = "Sort by ${option.label}"
         setOnClickListener {
             if (option != sort) {
-                Log.i(TAG, "sort: $sort -> $option")
                 sort = option
                 prefs.edit().putString(KEY_SORT, option.name).apply()
                 render()
@@ -254,7 +236,6 @@ class ShelfActivity : Activity() {
             "Remove “$title” from inkread? This deletes inkread’s own copy and frees $freed. " +
                 "A file you imported stays where it is."
         }
-        Log.i(TAG, "remove dialog: ${book.name} hasNotes=$hasNotes (offers 'Remove with notes'=$hasNotes)")
         val dialog = AlertDialog.Builder(this, R.style.InkDialog)
             .setTitle("Remove from inkread")
             .setMessage(message)

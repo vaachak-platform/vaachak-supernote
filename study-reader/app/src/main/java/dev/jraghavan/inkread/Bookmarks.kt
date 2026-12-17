@@ -21,7 +21,7 @@ class Bookmarks(private val file: File) {
             val arr = JSONArray(file.readText())
             for (i in 0 until arr.length()) pages.add(arr.getInt(i))
         } catch (e: Exception) {
-            Log.w(TAG, "bookmarks load failed (${file.name}): ${e.message}")
+            Log.w(TAG, "Bookmark load failed")
             pages.clear()
         }
     }
@@ -51,7 +51,7 @@ class Bookmarks(private val file: File) {
             file.parentFile?.mkdirs()
             file.writeText(arr.toString())
         } catch (e: Exception) {
-            Log.w(TAG, "bookmarks save failed (${file.name}): ${e.message}")
+            Log.w(TAG, "Bookmark save failed")
         }
     }
 

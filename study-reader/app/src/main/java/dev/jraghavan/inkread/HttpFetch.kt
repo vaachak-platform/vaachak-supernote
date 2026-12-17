@@ -1,7 +1,6 @@
 package dev.jraghavan.inkread
 
 import android.util.Base64
-import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -155,13 +154,11 @@ object HttpFetch {
             val conn = open(url, userAgent, accept, timeoutMs, authorization)
             val code = conn.responseCode
             if (code !in 200..299) {
-                Log.w(TAG, "GET $url -> HTTP $code")
                 Response(code, null)
             } else {
                 Response(code, conn.inputStream.use { String(it.readCapped(capBytes), Charsets.UTF_8) })
             }
         } catch (e: Exception) {
-            Log.w(TAG, "GET $url failed: ${e.message}")
             Response(0, null)
         }
     }
@@ -182,7 +179,6 @@ object HttpFetch {
         return try {
             val conn = open(url, userAgent, null, timeoutMs, authorization)
             if (conn.responseCode !in 200..299) {
-                Log.w(TAG, "download $url -> HTTP ${conn.responseCode}")
                 return false
             }
             conn.inputStream.use { input ->
@@ -194,7 +190,6 @@ object HttpFetch {
                         if (n < 0) break
                         total += n
                         if (total > capBytes) {
-                            Log.w(TAG, "download $url exceeds ${capBytes}B cap")
                             return false
                         }
                         out.write(buf, 0, n)
@@ -203,7 +198,6 @@ object HttpFetch {
             }
             true
         } catch (e: Exception) {
-            Log.w(TAG, "download $url failed: ${e.message}")
             false
         }
     }
@@ -220,7 +214,6 @@ object HttpFetch {
         // request did not happen", which is exactly the outcome, and adding a third failure shape
         // would touch all of them for no gain.
         if (!isCleartextAllowed(url)) {
-            Log.w(TAG, "refusing cleartext to a non-local host: ${hostOf(url) ?: "?"}")
             throw java.io.IOException("cleartext HTTP is only allowed on the local network")
         }
         return (URL(url).openConnection() as HttpURLConnection).apply {

@@ -451,7 +451,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // is at the right orientation. configChanges=orientation keeps us from recreating.
         requestedOrientation = displayPrefs.orientation
         // Prove the JNI boundary up front (RR1-AC2). Cheap; fine on the UI thread.
-        Log.i(TAG, "core: ${NativeBridge.nativeHello()}")
+        NativeBridge.nativeHello()
 
         // What did HomeActivity ask us to open? (a specific book / the picker / else resume.)
         requestPick = intent.getBooleanExtra(EXTRA_PICK, false)
@@ -705,7 +705,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // Persist the reading position + flush ink when backgrounded (RR27/RR20) — engine thread.
         engine.execute {
             if (docHandle != 0L) {
-                try { NativeBridge.nativeInkSave(docHandle) } catch (e: RuntimeException) { Log.e(TAG, "ink flush failed: ${e.message}") }
+                try { NativeBridge.nativeInkSave(docHandle) } catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed") }
             }
             savePosition()
         }
@@ -725,7 +725,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 try {
                     NativeBridge.nativeOnTrimMemory(docHandle, code)
                 } catch (e: RuntimeException) {
-                    Log.e(TAG, "trim memory failed: ${e.message}")
                 }
             }
         }
@@ -812,7 +811,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: SecurityException) {
-            Log.w(TAG, "no persistable permission for $uri: ${e.message}")
         }
         engine.execute { importAndOpen(uri) }
     }
@@ -853,7 +851,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // the new size (else the render is size-mismatched → the rotated smear). RR21-FR4.
         if (wasOpen && docHandle != 0L) {
             try { NativeBridge.nativeSetViewport(docHandle, width, height, DPI) } catch (e: RuntimeException) {
-                Log.e(TAG, "setViewport failed: ${e.message}")
+                Log.e(TAG, "Viewport update failed")
             }
         }
         repaintPanel() // first page carries no command stream → refresh the panel (RR2-FR4)
@@ -872,14 +870,12 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             // 2) Home asked for the file picker.
             requestPick -> {
                 requestPick = false
-                Log.i(TAG, "launch: opening the file picker (RR22)")
                 runOnUiThread { openPicker() }
             }
             // 3) Default: resume the last book (or the bring-up sample), else pick.
             else -> {
                 val book = resolveBook()
                 if (book == null) {
-                    Log.i(TAG, "no book to resume; opening the file picker (RR22)")
                     runOnUiThread { openPicker() }
                 } else {
                     openBook(book.first, book.second)
@@ -944,7 +940,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 displayPrefs.marginPct,
             )
         } catch (e: RuntimeException) {
-            Log.e(TAG, "open failed: ${e.message}")
+            Log.e(TAG, "Document open failed")
             onOpenFailed(path, e.message)
             0L
         }
@@ -961,7 +957,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 // still flushes on page-change/export, so nothing is lost on navigation.
                 NativeBridge.nativeInkSetDeferredAutosave(docHandle, true)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "attach ink store failed: ${e.message}")
+                Log.e(TAG, "Ink store attachment failed")
             }
             // Bookmarks remain a Kotlin sidecar (RR16), keyed by the book id.
             bookmarks = Bookmarks(File(filesDir, "bookmarks/${bookId.hashCode()}.json")).also { it.load() }
@@ -1011,18 +1007,13 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 val a = NativeBridge.nativeDocAuthor(docHandle)
                 Books.setMeta(this, bookId, t, a, pageCount)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "doc metadata failed: ${e.message}")
             }
-            Log.i(
-                TAG,
-                "opened $bookId: $pageCount pages, resumed at page ${NativeBridge.nativeCurrentPage(docHandle)}",
-            )
             // Decode the TOC once: it drives both chapter prev/next (1.7) and the Daily per-article
             // jump ([TocNav]).
             val toc = try {
                 WireCodec.decodeToc(NativeBridge.nativeToc(docHandle))
             } catch (e: RuntimeException) {
-                Log.e(TAG, "toc failed: ${e.message}"); emptyList()
+                emptyList()
             }
             // `isDaily` (computed above, at the native open) judges by the file being opened, not the
             // launch intent: a book picked from inside the reader after a Daily issue opens in this
@@ -1037,9 +1028,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     try {
                         NativeBridge.nativeJumpToPage(docHandle, page)
                         currentPage = NativeBridge.nativeCurrentPage(docHandle)
-                        Log.i(TAG, "daily: jumped to article $dailyArticle → page $page")
                     } catch (e: RuntimeException) {
-                        Log.e(TAG, "daily article jump failed: ${e.message}")
                     }
                 }
             }
@@ -1055,7 +1044,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private fun importAndOpen(uri: Uri) {
         val dest = Books.importFrom(this, uri)
         if (dest == null) {
-            Log.e(TAG, "import failed for $uri")
             // With a book still open (the in-reader Open control), stay on it; otherwise there is
             // nothing to show, so go back rather than sit on "Loading…" (same as a cancel, #123).
             leaveWithMessage(OpenFailure.NOT_A_DOCUMENT, finish = docHandle == 0L)
@@ -1196,24 +1184,21 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // Render-path timing (Rendering M1 observability): core render → copy → composite → blit.
         // Cheap to measure; per-render detail is gated behind diag, and any render that approaches
         // the e-ink budget is surfaced at I-level so slowness shows up without a debug build.
-        val tStart = SystemClock.elapsedRealtime()
         try {
             buf.clear()
             NativeBridge.nativeRenderPage(handle, buf)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "render failed: ${e.message}")
+            Log.e(TAG, "Page render failed")
             return
         }
-        val tCore = SystemClock.elapsedRealtime()
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
-        val tCopy = SystemClock.elapsedRealtime()
         currentPage = NativeBridge.nativeCurrentPage(handle)
         // Bake the CORE's strokes for this page onto the rendered page (RR6) before blitting.
         pageStrokes = try {
             WireCodec.decodeStrokes(NativeBridge.nativeInkStrokesForDraw(handle, currentPage))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "ink fetch failed: ${e.message}"); emptyList()
+            Log.e(TAG, "Committed ink load failed"); emptyList()
         }
         diag { "DIAG baked ${pageStrokes.size} core strokes on page $currentPage" }
         val cv = Canvas(bmp)
@@ -1233,16 +1218,10 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (currentPage == 0 && currentBookId.isNotEmpty() && !Books.thumbFile(this, currentBookId).exists()) {
             Books.saveThumbnail(this, currentBookId, bmp)
         }
-        val tComposite = SystemClock.elapsedRealtime()
         blit { canvas -> canvas.drawBitmap(bmp, 0f, 0f, null) }
-        val tBlit = SystemClock.elapsedRealtime()
-        val core = tCore - tStart; val copy = tCopy - tCore
-        val composite = tComposite - tCopy; val blitMs = tBlit - tComposite; val total = tBlit - tStart
         // One concise line per render (renders are low-frequency — once per page turn/settle). This is
         // the on-app cost; the panel's async EPD waveform refresh isn't observable from here. A render
         // at/over the e-ink budget is flagged SLOW inline.
-        val slow = if (total >= SLOW_RENDER_MS) " SLOW" else ""
-        Log.i(TAG, "render p=$currentPage: core=$core copy=$copy composite=$composite blit=$blitMs total=${total}ms$slow")
         // Read-ahead: warm the next page (in the direction of travel) into the core's render cache,
         // off the critical path — the next turn then hits the cache (core≈0), attacking the render's
         // biggest cost. Deduped so chrome repaints of the same page don't re-enqueue.
@@ -1265,7 +1244,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         currentLinks = try {
             WireCodec.decodeLinks(NativeBridge.nativePageLinks(handle, currentPage))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "links fetch failed: ${e.message}")
             emptyList()
         }
         diag { "DIAG page $currentPage: ${currentLinks.size} links ${currentLinks.take(3).map { it.targetPage ?: it.uri }}" }
@@ -1296,10 +1274,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    /** Verbose diagnostic log, gated by [DIAG]. Inline + lambda so the message is not even built
-     *  when tracing is off (these run on render/stroke/tap paths). */
+    /** Reader trace output is disabled: never evaluate document or stylus diagnostic text. */
     private inline fun diag(msg: () -> String) {
-        if (DIAG) Log.i(TAG, msg())
     }
 
     // ---- panel repaint (RR2-FR4 / RR15): the single choke point for pushing to the EPD ----
@@ -1621,7 +1597,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 val commandBytes = try {
                     NativeBridge.nativeJumpToPage(docHandle, page)
                 } catch (e: RuntimeException) {
-                    Log.e(TAG, "jump failed: ${e.message}")
+                    Log.e(TAG, "Page navigation failed")
                     return@execute
                 }
                 ink.clearAll() // wipe the firmware ink overlay so it doesn't bleed onto the new page
@@ -1789,15 +1765,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (next == cur) {
             val pct = (DisplayPrefs.TEXT_SCALES[cur] * 100).toInt()
             val end = if (by > 0) "largest" else "smallest"
-            Log.i(TAG, "text scale: at the $end preset ($pct%), no change")
             Toast.makeText(this, "Text $pct% — already the $end", Toast.LENGTH_SHORT).show()
             return
         }
-        Log.i(
-            TAG,
-            "text scale: ${DisplayPrefs.TEXT_SCALES[cur]} → ${DisplayPrefs.TEXT_SCALES[next]}" +
-                " (index $cur → $next)",
-        )
         adjust.applyReflowScale(next, announce = true)
     }
 
@@ -1806,7 +1776,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (!magnifiable) {
             // The silent case behind #212: a fixed-layout control on a reflowed view. Logged rather
             // than dropped, so "the button does nothing" is answerable from a logcat.
-            Log.i(TAG, "zoom ignored: this document is not magnifiable (reflowed view)")
             return
         }
         val from = zoom
@@ -1815,7 +1784,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (ZoomPolicy.leavingFit(from, next)) minimap.captureFitThumb(bitmap)
         zoom = next
         if (ZoomPolicy.isFit(zoom)) { panX = 0f; panY = 0f }
-        Log.i(TAG, "zoom: $from → $zoom" + if (from == zoom) " (at the limit)" else "")
         applyZoom()
     }
 
@@ -1924,7 +1892,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun applyToolInkState(reason: String) {
-        val ok = ink.setup()
+        ink.setup()
         // Only the Pen wants the firmware EMR pen painting the live stroke. Lasso, Define,
         // Highlighter and Eraser draw their OWN overlay (dashed loop / dashed select line / wide
         // band / swept band), so suppress the firmware ink for them — else it paints a solid black
@@ -1936,7 +1904,6 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // app); enableFullUiAuto is SELinux-blocked.
         val inkWritable = tool == Tool.PEN
         ink.setWritable(inkWritable)
-        Log.i(TAG, "ink claimed ($reason) for $tool: available=$ok writable=$inkWritable")
     }
 
     /** Wipe the firmware ink overlay (engine thread) — used after a non-pen gesture so its transient
@@ -2021,7 +1988,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         try {
             NativeBridge.nativeSavePosition(docHandle)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "save position failed: ${e.message}")
+            Log.e(TAG, "Reading position save failed")
         }
         // Record read progress + page position for the home shelf (RR16/RR17).
         val total = pageCount
@@ -2043,7 +2010,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             NativeBridge.nativeInkSave(h) // flush any pending ink before teardown (RR20)
             NativeBridge.nativeSavePosition(h) // last-chance save before teardown (RR27)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "save on close failed: ${e.message}")
+            Log.e(TAG, "Document close save failed")
         }
         NativeBridge.nativeCloseDocument(h)
     }

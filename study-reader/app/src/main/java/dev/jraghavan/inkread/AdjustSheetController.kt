@@ -432,10 +432,6 @@ class AdjustSheetController(private val host: Host) {
                     val page = NativeBridge.nativeSetColumns(host.docHandle, prefs.columns)
                     val effective =
                         runCatching { NativeBridge.nativeEffectiveColumns(host.docHandle) }.getOrDefault(1)
-                    android.util.Log.i(
-                        "AdjustSheet",
-                        "columns: asked ${prefs.columns}, layout using $effective, page=$page",
-                    )
                     if (prefs.columns > effective) activity.runOnUiThread {
                         Toast.makeText(
                             activity,
@@ -612,7 +608,7 @@ class AdjustSheetController(private val host: Host) {
                 NativeBridge.nativeSetNight(host.docHandle, s.night)
                 host.refreshPageCount()
             } catch (e: RuntimeException) {
-                Log.e(TAG, "style preset apply failed: ${e.message}")
+                Log.e(TAG, "Style preset update failed")
             }
             host.repaintPanel()
         }

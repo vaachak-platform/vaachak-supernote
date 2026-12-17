@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.util.Log
 import org.json.JSONObject
 import java.io.File
 
@@ -119,7 +118,6 @@ class UpdateController(private val context: Context) {
         if (UpdateVerify.expectedShaFrom(checksumText) != null &&
             !UpdateVerify.matchesPublishedSha(apkBytes, checksumText)
         ) {
-            Log.w(TAG, "update APK checksum mismatch — discarding")
             apk.delete()
             return null
         }
@@ -127,7 +125,6 @@ class UpdateController(private val context: Context) {
         // Signer-pin gate: the download must be signed by this app's key, else the OS would reject
         // it anyway (and a swapped asset is refused before the installer is ever invoked).
         if (!UpdateVerify.certsMatch(installedSignerCerts(), archiveSignerCerts(apk))) {
-            Log.w(TAG, "update APK signer mismatch — discarding")
             apk.delete()
             return null
         }

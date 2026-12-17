@@ -511,7 +511,6 @@ class ToolPalette(
         host.addView(container, lp)
         container.translationX = tx
         container.translationY = ty
-        android.util.Log.i("ToolPalette", "reattach: expanded=$expanded tx=$tx ty=$ty")
     }
 
     /**

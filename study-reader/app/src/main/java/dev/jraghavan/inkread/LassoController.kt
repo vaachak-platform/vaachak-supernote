@@ -256,7 +256,7 @@ class LassoController(private val host: Host) {
             val ids = try {
                 NativeBridge.nativeInkSelectInPolygon(host.docHandle, poly, lassoMode)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "lasso select failed: ${e.message}"); return@engineExecute
+                return@engineExecute
             }
             host.diag { "DIAG lasso selected ${ids.size} strokes from ${poly.size / 2}-pt loop" }
             // No ink under the loop → fall back to selecting the PRINTED words inside it (the user
@@ -317,7 +317,7 @@ class LassoController(private val host: Host) {
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeTextInRect(host.docHandle, host.currentPage, x0, y0, x1, y1))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "text-in-rect failed: ${e.message}"); Selection("", emptyList())
+            Selection("", emptyList())
         }
         showSelectionResult(sel, emptyMsg)
     }
@@ -333,7 +333,7 @@ class LassoController(private val host: Host) {
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeTextLineSpan(host.docHandle, host.currentPage, sx, sy, ex, ey))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "text-line-span failed: ${e.message}"); Selection("", emptyList())
+            Selection("", emptyList())
         }
         showSelectionResult(sel, emptyMsg)
     }
@@ -415,7 +415,7 @@ class LassoController(private val host: Host) {
             host.scheduleInkFlush() // deferred autosave: persist the baked bands on the trailing debounce
             host.diag { "DIAG highlighted ${sel.boxes.size} text boxes" }
         } catch (e: RuntimeException) {
-            Log.e(TAG, "text highlight failed: ${e.message}")
+            Log.e(TAG, "Text highlight failed")
         }
         host.clearFirmwareInk(); host.repaintPanel()
     }
@@ -460,7 +460,7 @@ class LassoController(private val host: Host) {
             val changed = try {
                 NativeBridge.nativeInkMoveSelection(host.docHandle, ids, dx, dy)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "move failed: ${e.message}"); false
+                Log.e(TAG, "Ink selection move failed"); false
             }
             if (changed) setSelection(ids) // recompute bounds + re-show toolbar at the new spot
         }

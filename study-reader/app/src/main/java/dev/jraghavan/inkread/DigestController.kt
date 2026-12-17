@@ -8,7 +8,6 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,7 +68,7 @@ class DigestController(private val host: Host) {
                 host.docHandle, page, boundsNorm[0], boundsNorm[1], boundsNorm[2], boundsNorm[3],
             ).ifEmpty { null }
         } catch (e: RuntimeException) {
-            Log.e(TAG, "selectionPins failed: ${e.message}"); null
+            null
         }
     }
 
@@ -90,13 +89,12 @@ class DigestController(private val host: Host) {
         return try {
             val uri = activity.contentResolver.insert(Uri.parse(INSERT_URI), values)
             val id = uri?.let { ContentUris.parseId(it) } ?: -1L
-            Log.i(TAG, "DIAG digest insert → id=$id page=$page len=${content.length}")
             id > 0
         } catch (e: SecurityException) {
             // WRITE_KNOWLEDGE missing (provider absent on a non-Supernote device, or perm denied).
-            Log.e(TAG, "digest insert denied: ${e.message}"); false
+            false
         } catch (e: RuntimeException) {
-            Log.e(TAG, "digest insert failed: ${e.message}"); false
+            false
         }
     }
 
@@ -125,7 +123,7 @@ class DigestController(private val host: Host) {
         // degrades to a page-only entry rather than failing the insert (RR21-FR3 — validate at the edge).
         if (anchorJson != null) {
             runCatching { metadata.put(KEY_INKREAD_ANCHOR, JSONObject(anchorJson)) }
-                .onFailure { Log.e(TAG, "bad digest anchor, page-only: ${it.message}") }
+                .onFailure { Unit }
         }
         return metadata.toString()
     }
@@ -162,7 +160,6 @@ class DigestController(private val host: Host) {
                     } catch (e: ActivityNotFoundException) {
                         // Resolved a moment ago; it can still be gone (uninstalled, or disabled for
                         // this user). Never let a convenience action take the reader down.
-                        Log.e(TAG, "Digest launch failed: ${e.message}")
                         toast("Couldn't open Digest")
                     }
                 }

@@ -31,7 +31,7 @@ class SupernoteInk(private val context: Context) {
             val get = sm.getMethod("getService", String::class.java)
             SERVICE_NAMES.firstNotNullOfOrNull { name -> get.invoke(null, name) as? IBinder }
         } catch (t: Throwable) {
-            Log.w(TAG, "ServiceManager.getService failed (hidden-API?): ${t.javaClass.simpleName}: ${t.message}")
+            Log.w(TAG, "Firmware service discovery failed")
             null
         }
         return cached
@@ -50,7 +50,7 @@ class SupernoteInk(private val context: Context) {
             write(data)
             b.transact(code, data, reply, 0)
         } catch (t: Throwable) {
-            Log.w(TAG, "transact(code=$code) failed: ${t.javaClass.simpleName}: ${t.message}")
+            Log.w(TAG, "Firmware ink request failed")
         } finally {
             data.recycle()
             reply.recycle()
@@ -64,7 +64,7 @@ class SupernoteInk(private val context: Context) {
             eink.javaClass.getMethod("enableFullUiAuto", Boolean::class.javaPrimitiveType)
                 .invoke(eink, enable)
         } catch (t: Throwable) {
-            Log.w(TAG, "enableFullUiAuto($enable) failed: ${t.javaClass.simpleName}: ${t.message}")
+            Log.w(TAG, "Firmware auto refresh request failed")
         }
     }
 
@@ -80,7 +80,6 @@ class SupernoteInk(private val context: Context) {
         send(TX_DISABLE_AREA) { it.writeInt(0) } // no disabled areas
         send(TX_PEN) { it.writeInt(PEN_NEEDLE); it.writeInt(SIZE_EMR); it.writeInt(COLOR_BLACK) }
         active = true
-        Log.i(TAG, "firmware ink claimed (pen=needle)")
         return true
     }
 
@@ -122,7 +121,6 @@ class SupernoteInk(private val context: Context) {
         setWritable(false)
         enableFullUiAuto(false)
         active = false
-        Log.i(TAG, "firmware ink released")
     }
 
     private companion object {

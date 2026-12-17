@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.util.Log
 import java.io.File
 
 /**
@@ -25,18 +24,15 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context.startActivity(confirm)
                 } else {
-                    Log.w(TAG, "pending user action with no confirmation intent")
                 }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
-                Log.i(TAG, "update installed")
                 clearCache(context)
             }
 
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                Log.w(TAG, "update install failed (status=$status): $msg")
                 clearCache(context)
             }
         }

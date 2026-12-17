@@ -11,7 +11,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
-import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -71,7 +70,7 @@ class DictController(private val host: Host) {
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeWordAt(host.docHandle, page, nx, ny))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "wordAt failed: ${e.message}"); return null
+            return null
         }
         return if (sel.isEmpty) null else sel.text
     }
@@ -82,7 +81,7 @@ class DictController(private val host: Host) {
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeTextInRect(host.docHandle, page, r[0], r[1], r[2], r[3]))
         } catch (e: RuntimeException) {
-            Log.e(TAG, "textInRect failed: ${e.message}"); return
+            return
         }
         val word = sel.text.split(Regex("\\s+")).firstOrNull().orEmpty()
         if (word.isBlank()) {
@@ -116,7 +115,6 @@ class DictController(private val host: Host) {
                 try {
                     NativeBridge.nativeDictPut(dictHandle, online.lang, online.headword, online.senses.joinToString("\n"))
                 } catch (e: RuntimeException) {
-                    Log.w(TAG, "dict cache failed: ${e.message}")
                 }
                 def = online
             }
@@ -170,7 +168,6 @@ class DictController(private val host: Host) {
             }
             if (senses.isEmpty()) null else WordDefinition(true, word, lang, senses, emptyList())
         } catch (e: Exception) {
-            Log.w(TAG, "online lookup failed: ${e.message}")
             null
         }
     }
@@ -187,14 +184,13 @@ class DictController(private val host: Host) {
             try {
                 activity.assets.open("dict.db").use { input -> dest.outputStream().use { input.copyTo(it) } }
             } catch (e: Exception) {
-                Log.e(TAG, "dict copy failed: ${e.message}")
                 return false
             }
         }
         dictHandle = try {
             NativeBridge.nativeDictOpen(dest.absolutePath)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "dict open failed: ${e.message}"); 0L
+            0L
         }
         return dictHandle != 0L
     }
@@ -429,7 +425,6 @@ class DictController(private val host: Host) {
                     Dictionaries.markInstalled(activity, b.sourceTag)
                     "Installed ${b.name} ($n entries)"
                 } catch (e: RuntimeException) {
-                    Log.e(TAG, "dict import failed: ${e.message}")
                     "Couldn't install ${b.name}"
                 }
             } else {
@@ -450,7 +445,6 @@ class DictController(private val host: Host) {
                 try {
                     NativeBridge.nativeDictForget(dictHandle, b.sourceTag)
                 } catch (e: RuntimeException) {
-                    Log.e(TAG, "dict forget failed: ${e.message}")
                 }
             }
             Dictionaries.markRemoved(activity, b.sourceTag)

@@ -120,19 +120,16 @@ class SupernoteEinkAdapter : EinkAdapter {
     // frame here (RR2-FR4 Rockchip quirk). This is the only vendor-specific call (IR-7).
 
     private fun refreshFullScreen(mode: EbcMode) {
-        Log.d(TAG, "panel full-screen refresh: $mode")
         sendOneFullFrame()
     }
 
     private fun refreshRegion(mode: EbcMode, x: Int, y: Int, w: Int, h: Int) {
         // Full-only panel: a region request still triggers a whole-screen frame.
-        Log.d(TAG, "panel region refresh -> full: $mode @($x,$y) ${w}x$h")
         sendOneFullFrame()
     }
 
     private fun waitForLast() {
         // No exposed completion marker on this panel; the full-frame call is synchronous enough.
-        Log.d(TAG, "wait-for-last (no-op on full-only panel)")
     }
 
     /**
@@ -142,20 +139,18 @@ class SupernoteEinkAdapter : EinkAdapter {
      */
     private fun sendOneFullFrame(): Boolean {
         val v = view ?: run {
-            Log.w(TAG, "no view attached; cannot refresh panel")
             return false
         }
         return try {
             val einkManagerClass = Class.forName("android.os.EinkManager")
             val einkManager = v.context.getSystemService("eink")
                 ?: run {
-                    Log.w(TAG, "no 'eink' system service on this device")
                     return false
                 }
             einkManagerClass.getDeclaredMethod("sendOneFullFrame").invoke(einkManager)
             true
         } catch (e: Exception) {
-            Log.e(TAG, "sendOneFullFrame failed: $e")
+            Log.e(TAG, "Panel refresh request failed")
             false
         }
     }
@@ -171,9 +166,8 @@ class SupernoteEinkAdapter : EinkAdapter {
             runCatching {
                 cls.getDeclaredMethod(method, Boolean::class.javaPrimitiveType)
                     .invoke(mgr, enabled)
-            }.onFailure { Log.w(TAG, "$method($enabled) failed: $it") }
+            }.onFailure { Log.w(TAG, "Panel gesture request failed") }
         }
-        Log.i(TAG, "system gestures enabled=$enabled")
     }
 
     private companion object {

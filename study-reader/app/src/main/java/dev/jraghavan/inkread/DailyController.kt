@@ -1,7 +1,6 @@
 package dev.jraghavan.inkread
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -138,7 +137,6 @@ class DailyController(private val context: Context) {
                 val title = fetchFeed(url, booleanArrayOf(false)).title
                 if (title != null && adoptFeedTitles(mapOf(url to title))) onNamed()
             } catch (e: Exception) {
-                Log.w(TAG, "naming $url from its feed failed", e)
             }
         }
     }
@@ -208,7 +206,6 @@ class DailyController(private val context: Context) {
             try {
                 onDone(compileBlocking(), lastStatus)
             } catch (e: Exception) {
-                Log.e(TAG, "compile failed", e)
                 onDone(false, "Couldn't compile today's issue")
             }
         }
@@ -254,7 +251,6 @@ class DailyController(private val context: Context) {
                 if (reached[0]) feedsReached++
                 itemsFound += items.length()
                 val take = minOf(items.length(), clampLimit(src.limit))
-                Log.i(TAG, "feed ${src.url}: ${items.length()} items, fetching $take")
                 // Fetch this source's article pages in parallel.
                 val tasks = (0 until take).map { i ->
                     val item = items.getJSONObject(i)
@@ -281,7 +277,6 @@ class DailyController(private val context: Context) {
         // Interleave: every source's 1st article, then every source's 2nd, … Source order still
         // decides ties, so the issue keeps a stable, predictable reading order.
         interleaveByRank(perSource).forEach { articles.put(it) }
-        Log.i(TAG, "compile: feedsReached=$feedsReached itemsFound=$itemsFound articles=${articles.length()}")
         // Specific failure messages so the cause is obvious without a logcat.
         if (feedsReached == 0) {
             lastStatus = "Couldn't reach any source (check Wi-Fi)"
@@ -307,7 +302,6 @@ class DailyController(private val context: Context) {
         val bytes = try {
             NativeBridge.nativeDailyAssemble(issueJson)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "assemble failed: ${e.message}")
             lastStatus = "Couldn't assemble the issue"
             return false
         }
@@ -318,7 +312,6 @@ class DailyController(private val context: Context) {
         // re-fetching every article (ADR-INKREAD-0018 D3) — see [restyle].
         cacheIssueJson(issueJson)
         prefs().edit().putLong("compiledAtMillis", System.currentTimeMillis()).apply()
-        Log.i(TAG, "compile OK: ${articles.length()} articles → ${file.name} (${bytes.size} bytes)")
         lastStatus = "Compiled ${articles.length()} articles"
         return true
     }
@@ -334,7 +327,7 @@ class DailyController(private val context: Context) {
             // Only today's issue can be restyled (back issues are historical), so keep just its cache.
             dailyDir().listFiles { f -> f.isFile && f.name.endsWith(".json") && f != today }
                 ?.forEach { it.delete() }
-        }.onFailure { Log.e(TAG, "cache issue json failed: ${it.message}") }
+        }.onFailure { Unit }
     }
 
     /**
@@ -348,7 +341,6 @@ class DailyController(private val context: Context) {
             try {
                 onDone(restyleBlocking(style))
             } catch (e: Exception) {
-                Log.e(TAG, "restyle failed", e)
                 onDone(false)
             }
         }
@@ -357,20 +349,17 @@ class DailyController(private val context: Context) {
     private fun restyleBlocking(style: LayoutStyle): Boolean {
         val cached = issueJsonFile().takeIf { it.exists() }?.readText()
         if (cached.isNullOrBlank()) {
-            Log.i(TAG, "restyle: no cached input, falling back to a full compile")
             return compileBlocking()
         }
         val json = JSONObject(cached).put("style", style.token).toString()
         val bytes = try {
             NativeBridge.nativeDailyAssemble(json)
         } catch (e: RuntimeException) {
-            Log.e(TAG, "restyle assemble failed: ${e.message}")
             return false
         }
         File(dailyDir(), "inkread-daily-${todayKey()}.epub").writeBytes(bytes)
         issueJsonFile().writeText(json) // keep the cached style in step with what shipped
         prefs().edit().putLong("compiledAtMillis", System.currentTimeMillis()).apply()
-        Log.i(TAG, "restyle OK: today's issue → ${style.token}")
         return true
     }
 
@@ -457,7 +446,6 @@ class DailyController(private val context: Context) {
             val b = fetch(c) ?: continue
             parseFeed(b)?.let {
                 if (it.items.length() > 0) {
-                    Log.i(TAG, "discovered feed for $url -> $c (${it.items.length()} items)")
                     return it
                 }
             }
