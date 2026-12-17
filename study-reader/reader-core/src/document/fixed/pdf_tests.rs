@@ -834,7 +834,8 @@ fn study_notebook_renders_all_pages() {
     let mut pixels = vec![0u8; 120 * 160 * 4];
     for page in 0..20 {
         let mut pb = PixelBuffer::from_rgba(&mut pixels, 120, 160).unwrap();
-        doc.render_page(page, &mut pb).expect("render notebook page");
+        doc.render_page(page, &mut pb)
+            .expect("render notebook page");
         assert!(pb.bytes().chunks_exact(4).all(|p| p[3] == 255));
     }
 }
