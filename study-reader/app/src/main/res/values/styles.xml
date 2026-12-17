@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app theme. Its only job is the window background: the platform default is dark, and a
+         SurfaceView shows black until its first frame is pushed, so without this the very first
+         thing on screen at every launch is a black frame. On an LCD that is an imperceptible
+         flicker; on e-ink it is a full black page that forces a refresh before any content exists.
+         White costs nothing and matches the paper the whole app is drawn on. -->
+    <style name="InkRead" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+
+    <!-- Consistent dialog theme for the reader (ADR-INKREAD-0008): monochrome accents so buttons
+         and controls read on e-ink instead of the platform's blue/teal default. -->
+    <style name="InkDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@android:color/black</item>
+        <item name="android:textColorPrimary">@android:color/black</item>
+        <!-- Rounded white card with a black keyline (Inkwell language), instead of the flat sheet. -->
+        <item name="android:windowBackground">@drawable/ink_dialog_bg</item>
+        <item name="android:windowTitleStyle">@style/InkDialog.Title</item>
+        <item name="android:buttonBarButtonStyle">@style/InkDialog.Button</item>
+    </style>
+
+    <!-- Serif display title — carries the home screen's voice into platform dialogs. -->
+    <style name="InkDialog.Title" parent="@android:style/TextAppearance.Material.DialogWindowTitle">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textColor">@android:color/black</item>
+        <item name="android:textSize">21sp</item>
+    </style>
+
+    <!-- Monochrome, mono-spaced, letter-spaced action buttons (Cancel / OK etc.). -->
+    <style name="InkDialog.Button" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@android:color/black</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+</resources>

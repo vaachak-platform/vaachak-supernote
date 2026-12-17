@@ -6,7 +6,7 @@
 [![CodeQL Security Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/codeql.yml)
 [![OWASP MobSF Scan](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml/badge.svg)](https://github.com/vaachak-platform/vaachak-supernote/actions/workflows/security-scan.yml)
 [![Releases](https://img.shields.io/github/v/release/vaachak-platform/vaachak-supernote?label=Releases)](https://github.com/vaachak-platform/vaachak-supernote/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Licensing: MIT / AGPL](https://img.shields.io/badge/License-MIT%20%2F%20AGPL-blue.svg)](docs/STUDY_V2_D02.md)
 [![Platform: Android 8.1+](https://img.shields.io/badge/Platform-Android_8.1+-green.svg)](docs/INSTALL_INSTRUCTIONS.md)
 [![Device: Supernote](https://img.shields.io/badge/Device-Supernote_A5X_·_A6X_·_Nomad_·_Manta-black.svg)](ARCHITECTURE.md)
 [![Target: E-Ink](https://img.shields.io/badge/Optimized_for-E--Ink-black.svg)](ARCHITECTURE.md)
@@ -73,8 +73,8 @@ Requires JDK 21 and the Android SDK.
 
 ## Study for Supernote — V2 (foundation candidate)
 
-The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by InkRead, with selective reuse if necessary, native PDF/EPUB pagination, firmware-assisted handwriting and offline learning. Performance is an architecture gate. See [architecture decision](docs/STUDY_V2_ARCHITECTURE.md) and [implementation roadmap](docs/STUDY_V2_ROADMAP.md). SN-V2-D01 introduces an opt-in native foundation library and host Rust primitives. See the [D01 foundation record](docs/STUDY_V2_D01.md) for scope and qualification gaps. No Study V2 APK or license change is included. Leisure is unaffected.
+The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by InkRead, with selective reuse if necessary, native PDF/EPUB pagination, firmware-assisted handwriting and offline learning. Performance is an architecture gate. See [architecture decision](docs/STUDY_V2_ARCHITECTURE.md) and [implementation roadmap](docs/STUDY_V2_ROADMAP.md). SN-V2-D01 introduces an opt-in native foundation library and host Rust primitives. See the [D01 foundation record](docs/STUDY_V2_D01.md) for scope and qualification gaps. D02 adds an isolated, AGPL-3.0-only Study reader candidate under `study-reader/` using pinned InkRead source; see [D02](docs/STUDY_V2_D02.md). Leisure and the independent D01 foundation remain MIT. No production Study release is included.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). CBR support uses junrar, which carries the UnRAR licence. Catalog downloads use OkHttp (Apache 2.0). `leisure/src/main/res/raw/catalog_roots.pem` is Mozilla's CA certificate list as packaged by [certifi](https://github.com/certifi/python-certifi) 2026.11.20 (MPL 2.0, unmodified apart from comment lines removed).
+Independent Vaachak modules and Leisure: MIT (see [LICENSE](LICENSE)). The separate Study reader and its adaptations: AGPL-3.0-only (see [Study reader license](study-reader/LICENSE)). CBR support uses junrar, which carries the UnRAR licence. Catalog downloads use OkHttp (Apache 2.0). `leisure/src/main/res/raw/catalog_roots.pem` is Mozilla's CA certificate list as packaged by [certifi](https://github.com/certifi/python-certifi) 2026.11.20 (MPL 2.0, unmodified apart from comment lines removed).

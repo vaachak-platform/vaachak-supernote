@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT/study-reader"
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+: "${SDK:?Android SDK not configured}"
+TC="$SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+test -x "$TC/aarch64-linux-android27-clang"
+export CC_aarch64_linux_android="$TC/aarch64-linux-android27-clang"
+export AR_aarch64_linux_android="$TC/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+export CARGO_TARGET_DIR="$PWD/target"
+mkdir -p build/study-evidence
+javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyFiles.java study-tests/StudyFilesSmoke.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesSmoke build/study-evidence/notebook.pdf
+python3 "$ROOT/tools/study-reader-pdfium.py" host "$PWD/build/study-evidence/libpdfium.so"
+export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/study-evidence/notebook.pdf"
+export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/study-evidence/libpdfium.so"
+cargo fmt --all --check
+cargo clippy --locked --workspace -- -D warnings
+cargo test --locked --workspace -- --nocapture 2>&1 | tee build/study-evidence/rust-tests.log
+if grep -q 'host libpdfium UNVERIFIED' build/study-evidence/rust-tests.log; then echo 'PDFium tests skipped' >&2; exit 1; fi
+cargo metadata --locked --format-version 1 > build/study-evidence/cargo-metadata.json
+bash scripts/check-licenses.sh
+bash scripts/check-vendor-neutral.sh
+cargo build --locked --release -p reader-core --features jni-bridge --target aarch64-linux-android
+DEST="$PWD/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$DEST"
+cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libreader.so" "$DEST/"
+python3 "$ROOT/tools/study-reader-pdfium.py" android "$DEST/libpdfium.so"
+mv "$DEST/pdfium-notices" build/study-evidence/android-pdfium-notices
+"$TC/llvm-readelf" -h -d --dyn-syms "$DEST/libreader.so" > build/study-evidence/reader-elf.txt
+grep -q 'AArch64' build/study-evidence/reader-elf.txt
+grep -q 'Java_dev_jraghavan_inkread_NativeBridge_nativeHello' build/study-evidence/reader-elf.txt
+# Preserve upstream build stack and locked native source. Debug candidate only.
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain --no-configuration-cache
+APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+python3 "$ROOT/tools/verify-study-reader.py" "$APK"
+# Complete checked-in app source and build tools for the debug artifact, not a public release.
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md .github/workflows/study-reader.yml

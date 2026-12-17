@@ -1,6 +1,6 @@
 # Study for Supernote — V2 architecture decision
 
-Status: **Approved direction; SN-V2-D01 source candidate, qualification pending** (2026-12-17).
+Status: **D01 CI-qualified; D02 Study-only upstream integration candidate** (2026-12-17).
 Repository: `vaachak-platform/vaachak-supernote` (no new repository).
 Scope: Study only. The published Leisure app and its shared dependencies remain compatible and unchanged unless separately reviewed.
 
@@ -75,3 +75,7 @@ Automate Cargo tests, Kotlin tests, JNI integration, Android builds, lint/Detekt
 ## Implementation tracking
 
 See [Study V2 roadmap](STUDY_V2_ROADMAP.md). See the [D01 foundation record](STUDY_V2_D01.md) for the implemented host primitives, Android JNI library, reference provenance and remaining qualification gaps. The complete document backends, actual firmware ink transport and migration are not implemented by D01.
+
+## ADR-003: Selective reuse of the complete reader subsystem (D02)
+
+The InkRead native reader, JNI contract and matching Android reader shell are tightly coupled. Reuse them together at the pinned commit instead of rewriting the proven reading path. `study-reader/` is a separate AGPL-3.0-only build with an isolated QA identity; D01 independent MIT library remains intact but is not linked into this candidate. No new repository. See [D02](STUDY_V2_D02.md) for adaptation, safety limits and qualification.
