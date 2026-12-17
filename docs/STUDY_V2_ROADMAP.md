@@ -1,0 +1,26 @@
+# Study for Supernote — V2 roadmap
+
+Status as of 2026-12-17: architecture selected; implementation pending. See [architecture](STUDY_V2_ARCHITECTURE.md).
+
+## Retired development path
+
+SN-S01–SN-S02-A7 and B0 are retained as legacy source and evidence. B0 screening rejected the three tested conventional drawing paths; InkRead physical comparison supports the new direction. A7 never achieved final integrated acceptance after R3.1 (5/7 final device tests). No Supernote Study release was published from this branch. The earlier SN-S02-B1–B5/C plan is superseded. Preserve the current work before cleaning the local machine. Android Study v1.0.0 and Supernote Leisure releases remain unchanged.
+
+## Active milestones
+
+| Milestone | Scope | Exit evidence | Status |
+|---|---|---|---|
+| SN-V2-D00 | Architecture decision, repository documentation, archive legacy work | Docs reviewed/merged; verified local archive; clean main | Documentation candidate |
+| SN-V2-D01 | Rust workspace, JNI, reader/device foundation, dependency provenance, build CI | Host/Android builds; API 27 and ABI checks; accessible firmware interface and lifecycle verified where possible | Pending |
+| SN-V2-D02 | PDF/EPUB native reading, bounded cache, prefetch, direct annotations, notebooks, note identity and migration | Automated document/ink/persistence/security/compatibility regression | Pending |
+| SN-V2-D03 | Lightweight application shell, Home, Library, Notes, Practice, Exams, Offline Tutor, Planner, Settings | Automated functional and visual checks; no slow learning operations on reading/ink path | Pending |
+| SN-V2-D04 | Consolidated quality, migration, performance, license and security qualification | CI green, no lowered gates; report measured vs proposed performance; optional one consolidated physical acceptance session | Pending |
+| SN-V2-R01 | Signed APK and publication | Correct license/notices/corresponding source, signatures and checksums, release notes, explicit physical qualification status | Pending |
+
+## UI requirements carried forward
+
+D01 monochrome high contrast; D02 enlarged typography and 56dp targets; D03 responsive persistent navigation with focused workspaces; D04 real continue reading and daily plan; D05 accessible library search/filter/progress; D06 fast PDF/EPUB reading and manual refresh; D07 notebook-centric notes; D08 dominant pen workspace with persistent tools and dual erasers; D09 focused flashcards/exams; D10 offline curriculum and planner; D11 appearance/refresh/local settings; D12 physical-device and visual qualification. No decorative animation or unsolicited keyboard. Direct EPUB annotation and reflow-safe anchors are additional V2 requirements.
+
+## Delivery discipline
+
+Use existing repository, separate rewrite branch (suggested `feat/study-rust-rearchitecture`), no new repo. Preserve historical work off main in a recoverable local archive. Do not publish unverified old Study port or alter Leisure. Use automated qualification and larger consolidated deliverables; do not require repetitive owner testing. Record blockers and unverified claims. Do not claim native-speed or release-ready without supporting measurements. Licensing is decided before importing any AGPL implementation, with separate Study scope and preserved original notices. Each milestone updates this roadmap and records exact source/dependency revisions, test evidence, residual risks and release qualification state.
