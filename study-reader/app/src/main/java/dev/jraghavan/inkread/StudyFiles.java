@@ -1,0 +1,157 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+package dev.jraghavan.inkread;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+import java.util.zip.*;
+
+/** Immutable private editions. Never overwrites an existing publication or its ink sidecar. */
+public final class StudyFiles {
+    private StudyFiles() {}
+    public static final long MAX_BYTES = 128L * 1024 * 1024;
+    private static final long MAX_EXPANDED = 256L * 1024 * 1024;
+    private static final long MAX_ENTRY = 32L * 1024 * 1024;
+    private static final byte[] EPUB = "application/epub+zip".getBytes(StandardCharsets.US_ASCII);
+
+    public static synchronized File admit(File directory, InputStream source) throws IOException {
+        Files.createDirectories(directory.toPath());
+        Path temporary = Files.createTempFile(directory.toPath(), ".incoming-", ".part");
+        try {
+            MessageDigest digest = sha256();
+            long total = 0;
+            try (FileOutputStream output = new FileOutputStream(temporary.toFile())) {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = source.read(buffer)) != -1) {
+                    if (count == 0) throw new IOException("Input made no progress");
+                    total += count;
+                    if (total > MAX_BYTES) throw new IOException("Document exceeds 128 MiB");
+                    output.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
+                }
+                output.getFD().sync();
+            }
+            String extension = type(temporary.toFile());
+            String id = hex(digest.digest());
+            Path destination = directory.toPath().resolve(id + extension);
+            if (Files.exists(destination)) {
+                if (!Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS) ||
+                    !id.equals(hash(destination.toFile()))) throw new IOException("Existing edition is inconsistent");
+            } else {
+                // Private same-filesystem temporary file; single process serializes all admissions.
+                Files.move(temporary, destination);
+            }
+            return destination.toFile();
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static MessageDigest sha256() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
+    }
+
+    private static String hash(File file) throws IOException {
+        MessageDigest digest = sha256();
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[65536]; int count;
+            while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        return hex(digest.digest());
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder result = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) result.append(Character.forDigit((b >>> 4) & 15, 16))
+                                  .append(Character.forDigit(b & 15, 16));
+        return result.toString();
+    }
+
+    private static String type(File file) throws IOException {
+        byte[] head = new byte[5];
+        try (DataInputStream in = new DataInputStream(new FileInputStream(file))) { in.readFully(head); }
+        if (Arrays.equals(head, "%PDF-".getBytes(StandardCharsets.US_ASCII))) return ".pdf";
+        if (head[0] == 0x50 && head[1] == 0x4b && head[2] == 3 && head[3] == 4) {
+            checkEpub(file);
+            return ".epub";
+        }
+        throw new IOException("Only PDF and EPUB publications are supported");
+    }
+
+    /** Admission envelope, not a replacement for parser/decoder security checks. */
+    private static void checkEpub(File file) throws IOException {
+        try (ZipFile zip = new ZipFile(file)) {
+            if (zip.size() > 4096) throw new IOException("Too many EPUB resources");
+            Set<String> seen = new HashSet<>();
+            long expanded = 0;
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.isEmpty() || name.length() > 512 || name.startsWith("/") || name.contains("\\") ||
+                    name.contains(":") || Arrays.asList(name.split("/", -1)).contains("..") || !seen.add(name)) {
+                    throw new IOException("Unsafe EPUB resource name");
+                }
+                long size = entry.getSize();
+                if (size < 0 || size > MAX_ENTRY || expanded > MAX_EXPANDED - size) {
+                    throw new IOException("EPUB expansion budget exceeded");
+                }
+                expanded += size;
+            }
+            ZipEntry mime = zip.getEntry("mimetype");
+            ZipEntry container = zip.getEntry("META-INF/container.xml");
+            if (mime == null || mime.getSize() != EPUB.length || container == null || container.isDirectory()) {
+                throw new IOException("Missing EPUB container metadata");
+            }
+            try (DataInputStream in = new DataInputStream(zip.getInputStream(mime))) {
+                byte[] actual = new byte[EPUB.length]; in.readFully(actual);
+                if (!Arrays.equals(actual, EPUB) || in.read() != -1) throw new IOException("Invalid EPUB mimetype");
+            }
+        }
+    }
+
+    /** A fixed-page notebook using a fresh identity; PDFium renders it, native ink remains editable. */
+    public static File createNotebook(File directory, int pages) throws IOException {
+        Files.createDirectories(directory.toPath());
+        Path destination = directory.toPath().resolve("notebook-" + UUID.randomUUID() + ".pdf");
+        Path temporary = Files.createTempFile(directory.toPath(), ".notebook-", ".part");
+        try {
+            byte[] pdf = notebookPdf(pages);
+            try (FileOutputStream out = new FileOutputStream(temporary.toFile())) {
+                out.write(pdf); out.getFD().sync();
+            }
+            Files.move(temporary, destination);
+            return destination.toFile();
+        } finally { Files.deleteIfExists(temporary); }
+    }
+
+    public static byte[] notebookPdf(int pages) throws IOException {
+        if (pages < 1 || pages > 100) throw new IllegalArgumentException("Notebook page count must be 1–100");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        List<Integer> offsets = new ArrayList<>();
+        offsets.add(0);
+        write(out, "%PDF-1.4\n");
+        object(out, offsets, "<< /Type /Catalog /Pages 2 0 R >>");
+        StringBuilder kids = new StringBuilder();
+        for (int i=0; i<pages; i++) kids.append(i+4).append(" 0 R ");
+        object(out, offsets, "<< /Type /Pages /Count " + pages + " /Kids [" + kids + "] >>");
+        object(out, offsets, "<< /Length 0 >>\nstream\nendstream");
+        for (int i=0; i<pages; i++) object(out, offsets, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 540 720] /Resources << >> /Contents 3 0 R >>");
+        int xref = out.size();
+        write(out, "xref\n0 " + offsets.size() + "\n0000000000 65535 f \n");
+        for (int i=1; i<offsets.size(); i++) write(out, String.format(Locale.ROOT, "%010d 00000 n \n", offsets.get(i)));
+        write(out, "trailer\n<< /Size " + offsets.size() + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+        return out.toByteArray();
+    }
+    private static void object(ByteArrayOutputStream out, List<Integer> offsets, String body) throws IOException {
+        int number = offsets.size(); offsets.add(out.size()); write(out, number + " 0 obj\n" + body + "\nendobj\n");
+    }
+    private static void write(ByteArrayOutputStream out, String text) throws IOException {
+        out.write(text.getBytes(StandardCharsets.US_ASCII));
+    }
+}
