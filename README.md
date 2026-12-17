@@ -45,7 +45,7 @@ Both write PNGs to `screenshots/release/`.
 
 - `:core` – shared Supernote pieces: e-ink detection, refresh policy, theme, settings.
 - `:leisure` – the reading app (`org.vaachak.supernote.leisure`).
-- A future `:study` app will reuse `:core`.
+- `:study` / `:study-core` are planned for the V2 Study rewrite; see [Study V2 architecture](docs/STUDY_V2_ARCHITECTURE.md). The legacy experimental port is not a published Study release.
 
 The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to it so fixes can move between the two.
 
@@ -70,6 +70,10 @@ Requires JDK 21 and the Android SDK.
 - [Architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md) and [quality gates](docs/QUALITY_GATES.md)
 - [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md) and [release record](docs/release/RELEASE_RECORD_1.0.0.md)
+
+## Study for Supernote — V2 (planned)
+
+The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by InkRead, with selective reuse if necessary, native PDF/EPUB pagination, firmware-assisted handwriting and offline learning. Performance is an architecture gate. See [architecture decision](docs/STUDY_V2_ARCHITECTURE.md) and [implementation roadmap](docs/STUDY_V2_ROADMAP.md). No Study V2 implementation or license change has been made yet. Leisure is unaffected.
 
 ## License
 

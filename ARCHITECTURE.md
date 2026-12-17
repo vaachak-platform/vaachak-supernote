@@ -10,7 +10,7 @@
   - `ui/EinkTheme`: a black-on-white Material 3 colour scheme.
   - `settings/AppSettings`: local settings (comic defaults, refresh interval, EPUB font).
 - `:leisure` (application `org.vaachak.supernote.leisure`): the reading app.
-- A future `:study` app will depend on `:core` with its own application ID.
+- Study V2 is planned as a Kotlin/Rust application with a separate device adapter and Study Core. See [Study V2 architecture decision](docs/STUDY_V2_ARCHITECTURE.md).
 
 ## Leisure app
 
@@ -22,7 +22,7 @@
 
 **Comics.** The comic engine is carried over from Leisure Vaachak with few changes. It handles CBZ (streamed, never extracted to disk), CBR (junrar, from a private copy) and image folders (packed into a private CBZ). It offers paged left-to-right, right-to-left, vertical pager, continuous and webtoon modes, and keeps per-title view overrides. Leisure Vaachak's single local "vault" is kept as a fixed constant. Supernote changes: a white page background, solid controls, and the refresh flash on page turns.
 
-## Constraints
+## Constraints (published Leisure implementation)
 
 - Android 8.1 (API 27) and 2 GB of RAM on the A5X/A6X. There are no native libraries, so 32-bit and 64-bit devices are both covered.
 - `INTERNET` is used only by the Catalog screen, over HTTPS.

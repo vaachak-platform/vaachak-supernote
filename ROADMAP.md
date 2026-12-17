@@ -24,9 +24,11 @@
 
 - Reading-state sync with [Vaachak Sync Server](https://github.com/vaachak-platform/vaachak-sync-server).
 
-## Later
+## Active: Study V2 (separate from Leisure)
 
-- `:study` app for PDFs and notes on `:core`, with Vaachak's own pen-ink model.
+- [Approved architecture](docs/STUDY_V2_ARCHITECTURE.md) and [tracked milestones](docs/STUDY_V2_ROADMAP.md). Kotlin/Rust rewrite, native document engine, firmware-assisted ink; preserve learning data and existing Leisure. The old Study port is retained as an archived reference.
+
+## Later (Leisure)
 - Dictionary lookup and Indian-language reading features shared with the other Vaachak apps.
 
 Out of scope on Supernote: audiobooks, and AI features.
