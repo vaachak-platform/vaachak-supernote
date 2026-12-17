@@ -1,6 +1,6 @@
 # Study for Supernote — V2 architecture decision
 
-Status: **D01 CI-qualified; D02 Study-only upstream integration candidate** (2026-12-17).
+Status: **D01 and D02 integration candidates CI-qualified; D03 learning and shell source candidate, CI pending** (2026-12-17).
 Repository: `vaachak-platform/vaachak-supernote` (no new repository).
 Scope: Study only. The published Leisure app and its shared dependencies remain compatible and unchanged unless separately reviewed.
 
@@ -79,3 +79,7 @@ See [Study V2 roadmap](STUDY_V2_ROADMAP.md). See the [D01 foundation record](STU
 ## ADR-003: Selective reuse of the complete reader subsystem (D02)
 
 The InkRead native reader, JNI contract and matching Android reader shell are tightly coupled. Reuse them together at the pinned commit instead of rewriting the proven reading path. `study-reader/` is a separate AGPL-3.0-only build with an isolated QA identity; D01 independent MIT library remains intact but is not linked into this candidate. No new repository. See [D02](STUDY_V2_D02.md) for adaptation, safety limits and qualification.
+
+## ADR-004: Reuse published Study learning domain (D03)
+
+Keep the D02 reader and its native ink path unchanged. The original MIT learning domain and codecs are integrated inside `study-reader/` under the combined AGPL application. A new bounded, atomic, unencrypted local snapshot replaces the Android vault and Room integration in this candidate. All shell writes run on a separate worker. Document-level links reuse immutable edition filenames. Exact anchors, migration, transactional notebook metadata, device and complete UX qualification remain open. See [D03 implementation record](STUDY_V2_D03.md) and [learning provenance](../study-reader/STUDY_LEARNING_PROVENANCE.md).
