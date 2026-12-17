@@ -1,6 +1,6 @@
 # Study for Supernote — V2 architecture decision
 
-Status: **Approved direction; implementation not started** (2026-12-17).
+Status: **Approved direction; SN-V2-D01 source candidate, qualification pending** (2026-12-17).
 Repository: `vaachak-platform/vaachak-supernote` (no new repository).
 Scope: Study only. The published Leisure app and its shared dependencies remain compatible and unchanged unless separately reviewed.
 
@@ -74,4 +74,4 @@ Automate Cargo tests, Kotlin tests, JNI integration, Android builds, lint/Detekt
 
 ## Implementation tracking
 
-See [Study V2 roadmap](STUDY_V2_ROADMAP.md). Architecture decisions are approved; no Rust engine, hardware adapter or migration is implemented by this documentation update.
+See [Study V2 roadmap](STUDY_V2_ROADMAP.md). See the [D01 foundation record](STUDY_V2_D01.md) for the implemented host primitives, Android JNI library, reference provenance and remaining qualification gaps. The complete document backends, actual firmware ink transport and migration are not implemented by D01.

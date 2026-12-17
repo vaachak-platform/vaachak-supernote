@@ -27,3 +27,8 @@ dependencyResolutionManagement {
 rootProject.name = "vaachak-supernote"
 include(":core")
 include(":leisure")
+
+// Study V2 is an isolated development library until the application integration milestone.
+if (providers.gradleProperty("studyV2").orNull == "true") {
+    include(":study-native")
+}
