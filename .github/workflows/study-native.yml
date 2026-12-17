@@ -1,0 +1,62 @@
+name: Study V2 Native Foundation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    name: Host Rust, JNI and Android API 27 library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Install pinned toolchains
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal --component clippy --component rustfmt
+          rustup target add --toolchain 1.90.0 aarch64-linux-android
+          sdkmanager --install 'ndk;27.2.12479018' 'platforms;android-36'
+      - name: Host engine and real JNI smoke
+        run: bash tools/study-native-host.sh
+      - name: Check locked dependency inventory
+        run: |
+          cd native
+          cargo metadata --offline --locked --format-version 1 > "$RUNNER_TEMP/study-native-metadata.json"
+          python3 - "$RUNNER_TEMP/study-native-metadata.json" <<'PY'
+          import json, sys
+          packages = json.load(open(sys.argv[1]))['packages']
+          assert {p['name'] for p in packages} == {'vaachak-engine', 'vaachak-ffi'}
+          assert all(p['source'] is None and p['license'] == 'MIT' for p in packages)
+          print('PASS: two local MIT packages; no external Cargo dependencies')
+          PY
+      - name: Android cross-build, static analysis and unit tests
+        run: |
+          ./gradlew -PstudyV2=true :study-native:detekt :study-native:testDebugUnitTest \
+            :study-native:lintDebug :study-native:assembleDebug \
+            --console=plain --no-configuration-cache
+          python3 tools/verify-study-aar.py study-native/build/outputs/aar/study-native-debug.aar
+      - name: Upload development AAR and evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: study-v2-d01-qualification
+          if-no-files-found: warn
+          path: |
+            study-native/build/outputs/aar/*.aar
+            study-native/build/reports/**
+            study-native/build/test-results/**

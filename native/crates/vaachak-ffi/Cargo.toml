@@ -1,0 +1,12 @@
+[package]
+name = "vaachak-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+vaachak-engine = { path = "../vaachak-engine" }

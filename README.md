@@ -71,9 +71,9 @@ Requires JDK 21 and the Android SDK.
 - [Contributing](CONTRIBUTING.md) and [quality gates](docs/QUALITY_GATES.md)
 - [1.0.0 release notes](docs/release/RELEASE_NOTES_1.0.0.md) and [release record](docs/release/RELEASE_RECORD_1.0.0.md)
 
-## Study for Supernote — V2 (planned)
+## Study for Supernote — V2 (foundation candidate)
 
-The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by InkRead, with selective reuse if necessary, native PDF/EPUB pagination, firmware-assisted handwriting and offline learning. Performance is an architecture gate. See [architecture decision](docs/STUDY_V2_ARCHITECTURE.md) and [implementation roadmap](docs/STUDY_V2_ROADMAP.md). No Study V2 implementation or license change has been made yet. Leisure is unaffected.
+The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by InkRead, with selective reuse if necessary, native PDF/EPUB pagination, firmware-assisted handwriting and offline learning. Performance is an architecture gate. See [architecture decision](docs/STUDY_V2_ARCHITECTURE.md) and [implementation roadmap](docs/STUDY_V2_ROADMAP.md). SN-V2-D01 introduces an opt-in native foundation library and host Rust primitives. See the [D01 foundation record](docs/STUDY_V2_D01.md) for scope and qualification gaps. No Study V2 APK or license change is included. Leisure is unaffected.
 
 ## License
 
