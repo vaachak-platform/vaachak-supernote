@@ -1,6 +1,6 @@
 # Study for Supernote — V2 roadmap
 
-Status as of 2026-12-17: D00 complete (PR #35); [D01](STUDY_V2_D01.md) CI-qualified (PR #36); [D02 reader candidate](STUDY_V2_D02.md), CI and hardware qualification pending. See [architecture](STUDY_V2_ARCHITECTURE.md).
+Status as of 2026-12-17: D00 complete (PR #35); [D01](STUDY_V2_D01.md) CI-qualified (PR #36); [D02-R3](STUDY_V2_D02_R3.md) CI-qualified and merged (PR #37); [D03 learning and shell candidate](STUDY_V2_D03.md), CI pending. Physical qualification remains open. See [architecture](STUDY_V2_ARCHITECTURE.md).
 
 ## Retired development path
 
@@ -12,8 +12,8 @@ SN-S01–SN-S02-A7 and B0 are retained as legacy source and evidence. B0 screeni
 |---|---|---|---|
 | SN-V2-D00 | Architecture decision, repository documentation, archive legacy work | Docs reviewed/merged; verified local archive; clean main | Complete — PR #35; owner confirmed archive/cleanup |
 | SN-V2-D01 | Rust workspace, JNI, reader/device foundation, dependency provenance, build CI | Host/Android builds; API 27 and ABI checks; accessible firmware interface and lifecycle verified where possible | Complete — PR #36; six workflows passed; physical transport unqualified |
-| SN-V2-D02 | PDF/EPUB native reading, bounded cache, prefetch, direct annotations, notebooks, note identity and migration | Automated document/ink/persistence/security/compatibility regression | Candidate — upstream reader + offline import/notebooks; exact anchors, precision eraser and migration outstanding |
-| SN-V2-D03 | Lightweight application shell, Home, Library, Notes, Practice, Exams, Offline Tutor, Planner, Settings | Automated functional and visual checks; no slow learning operations on reading/ink path | Pending |
+| SN-V2-D02 | PDF/EPUB native reading, bounded cache, prefetch, direct annotations, notebooks, note identity and migration | Automated document/ink/persistence/security/compatibility regression | Integration candidate accepted — PR #37; exact anchors, precision eraser, reflow and migration outstanding |
+| SN-V2-D03 | Lightweight application shell, Home, Library, Notes, Practice, Exams, Offline Tutor, Planner, Settings | Automated functional and visual checks; no slow learning operations on reading/ink path | Source candidate — domain reuse and native shell; CI, UX parity and visual qualification pending |
 | SN-V2-D04 | Consolidated quality, migration, performance, license and security qualification | CI green, no lowered gates; report measured vs proposed performance; optional one consolidated physical acceptance session | Pending |
 | SN-V2-R01 | Signed APK and publication | Correct license/notices/corresponding source, signatures and checksums, release notes, explicit physical qualification status | Pending |
 

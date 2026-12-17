@@ -9,3 +9,5 @@ Local changes: isolated QA ID and offline launcher; minSdk 27; manifest permissi
 Not a final release. The firmware adapter is upstream code, not an independently verified A5X interface. No permission bypass or root. Corresponding-source build commands: `bash tools/study-reader-ci.sh` from repository root, using pinned toolchains and PDFium artifact checks. See `../docs/STUDY_V2_D02.md` and `LICENSES-3RDPARTY.md`.
 
 R3 source-security changes: remove unregistered upstream Home, Daily, Settings and OPDS activities; remove catalog credential persistence and unused cleartext XML; route Home to the Study launcher; declare actual SDK values and isolate task affinity; remove unnecessary reader diagnostics and retain literal failure messages. Original license and attribution remain unchanged. See `../docs/STUDY_V2_D02_R3.md`.
+
+D03 integrates the published MIT Vaachak Study learning domain into this AGPL Study candidate. Exact original source/test blobs and retained MIT notice are recorded in [STUDY_LEARNING_PROVENANCE.md](STUDY_LEARNING_PROVENANCE.md). The native reader and R3 manifest/security corrections remain unchanged. See [D03](../docs/STUDY_V2_D03.md).

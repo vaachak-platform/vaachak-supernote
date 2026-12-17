@@ -1,0 +1,348 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+package dev.jraghavan.inkread
+
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import java.time.ZoneId
+import java.util.UUID
+import org.vaachak.study.core.vault.*
+
+/** Learning views are deliberately separate from ReaderActivity and the firmware ink thread. */
+internal class StudyLearningUi(private val ui: StudyHomeActivity) {
+    private val data get() = ui.data
+    private val now get() = ui.now
+    private val store get() = ui.store
+    private val timer = Handler(Looper.getMainLooper())
+    private var selectedDeck: UUID? = null
+    private var index = 0
+    private var cards: List<UUID>? = null
+    private var revealed = false
+    private var practice: Practice? = null
+    private var preview: TutorPlanPreview? = null
+    private var planSelection: List<TutorPlanTask> = emptyList()
+    private var history = false
+    private class Practice(val rows: List<LearningEntry>, val independent: Boolean) {
+        val id: UUID = UUID.randomUUID()
+        val answers = mutableListOf<Set<Int>>()
+        var selected = emptySet<Int>()
+        var feedback = false
+    }
+    private fun label(text:String, size:Float=20f, strong:Boolean=false) { ui.label(text,size,strong) }
+    private fun action(text:String, onClick:()->Unit) = ui.action(text,onClick=onClick)
+    private fun <T> change(block:()->T) = ui.work(block) { ui.refresh() }
+    private fun learning(block:LearningLedger.()->Unit) = change { store.learning(block) }
+    private fun tutor(block:TutorLedger.()->Unit) = change { store.tutor(block) }
+    internal fun moment():ExamMoment {
+        val boot=try{Settings.Global.getInt(ui.contentResolver,Settings.Global.BOOT_COUNT,-1)}catch(_:SecurityException){-1}
+        return ExamMoment(now,SystemClock.elapsedRealtime(),boot)
+    }
+    fun pause() { timer.removeCallbacksAndMessages(null) }
+    fun sync() = Unit
+    fun resetFocus() { cards=null;practice=null;revealed=false;preview=null;planSelection=emptyList();history=false;index=0;pause() }
+    fun back():Boolean {
+        if(data.activeExam()!=null || activeTutor(data)!=null){ui.message("Submit or explicitly discard the active session first");return true}
+        if(cards!=null||practice!=null){ui.confirm("Leave this review or unfinished practice round?"){resetFocus();ui.redraw()};return true}
+        return false
+    }
+    fun renderFocus():Boolean {
+        pause()
+        val active=data.activeExam()
+        if(active!=null){examScreen(ExamView(active,data.examItems(active.id).map{it.content as ExamItem}));return true}
+        val tutor=activeTutor(data)
+        if(tutor!=null){
+            when(val view=TutorLedger(data.entries).workspace()){
+                is TutorWorkspace.Lesson -> lessonScreen(view.view)
+                is TutorWorkspace.Diagnostic -> diagnosticScreen(view.view)
+                else -> error("Invalid active session")
+            };return true
+        }
+        if(cards!=null){reviewScreen();return true}
+        if(practice!=null){practiceScreen();return true}
+        return false
+    }
+    fun render(page:String){when(page){"Flashcards"->flashcards();"Practice"->questions();"Exams"->exams();"Tutor"->curriculum();"Planner"->planner()}}
+    private fun deckName(row:LearningEntry)=(row.content as LearningDeck).name
+    private fun flashcards(){
+        label("Due now: ${data.due(now).size}",24f,true)
+        action("Review all due cards"){beginReview(data.due(now))}
+        action("Create deck"){ui.fields("Create deck",listOf("Deck name" to "")){v->learning{deck(v[0])}}}
+        val decks=data.decks
+        if(decks.isEmpty()){label("Create a deck, then add or import authored cards.");return}
+        val deck=decks.firstOrNull{it.id==selectedDeck}?:decks.first();selectedDeck=deck.id
+        action("Deck: ${deckName(deck)}"){ui.choose("Deck",decks.map(::deckName)){selectedDeck=decks[it].id;index=0;ui.redraw()}}
+        action("Review due in this deck"){beginReview(data.due(now,deck.id))}
+        action("New flashcard"){editCard(deck,null)}
+        action("Import cards (JSON)"){ui.importCards(deck.id)}
+        action("Rename deck"){ui.fields("Rename deck",listOf("Name" to deckName(deck))){v->learning{deck(v[0],deck)}}}
+        action("Delete empty deck"){ui.confirm("Delete this deck if empty?"){learning{delete(deck.id,deck.revision)}}}
+        val rows=data.cards.filter{(it.content as LearningCard).deck==deck.id}
+        label("${rows.size} cards",17f)
+        window(rows){row->
+            val card=row.content as LearningCard
+            label(card.draft.front,24f,true)
+            label(if(card.schedule.dueAt<=now)"Due" else "Due ${java.time.Instant.ofEpochMilli(card.schedule.dueAt).atZone(ZoneId.systemDefault()).toLocalDate()}",17f)
+            action("Edit card"){editCard(deck,row)};action("Delete card"){ui.confirm("Delete this card? Historical reviews remain."){learning{delete(row.id,row.revision)}}}
+            ui.sourceButton(card.draft.source)
+        }
+    }
+    private fun editCard(deck:LearningEntry,row:LearningEntry?){
+        val old=row?.content as? LearningCard
+        ui.fields("Flashcard",listOf("Front" to (old?.draft?.front?:""),"Back" to (old?.draft?.back?:""))){v->
+            val save:(org.vaachak.study.core.ReaderSourceAnchor?)->Unit={source->learning{card(deck.id,CardDraft(v[0],v[1],source),now,row)}}
+            if(old!=null)save(old.draft.source) else ui.selectSource(save)
+        }
+    }
+    private fun beginReview(rows:List<LearningEntry>){if(rows.isEmpty()){ui.message("No due cards");return};cards=rows.map{it.id};revealed=false;ui.redraw()}
+    private fun reviewScreen(){
+        ui.shell("Flashcard review",true)
+        val ids=cards.orEmpty();val row=ids.asSequence().mapNotNull{id->data.cards.firstOrNull{it.id==id}}.firstOrNull{(it.content as LearningCard).schedule.dueAt<=now}
+        if(row==null){label("Review complete",28f,true);action("Done"){resetFocus();ui.redraw()};return}
+        val c=row.content as LearningCard
+        label(c.draft.front,28f,true)
+        if(!revealed)action("Reveal answer"){revealed=true;ui.redraw()} else {
+            label(c.draft.back,24f)
+            CardRating.entries.forEach{rating->action(rating.name.lowercase().replaceFirstChar{it.uppercase()}){
+                ui.work({store.learning{rate(row.id,row.revision,rating,now)}}){cards=ids.filterNot{it==row.id};revealed=false;ui.refresh()}
+            }}
+        }
+        action("Finish review"){resetFocus();ui.redraw()}
+    }
+    private fun questions(){
+        label("${data.questions.size} authored questions",24f,true)
+        action("New question"){editQuestion(null)};action("Import questions (JSON)"){ui.importQuestions()}
+        action("Practice questions"){selectPractice()}
+        action(if(history)"Hide attempt history" else "Practice history"){history=!history;index=0;ui.redraw()}
+        if(history){window(data.attempts.values.toList().sortedByDescending{(it.first().content as PracticeItem).at}){rows->
+            val items=rows.map{it.content as PracticeItem};label("${items.count{it.correct}} / ${items.size} correct",24f,true);items.forEach{item->label(item.question.prompt,20f,true);label(if(item.correct)"Correct" else "Incorrect");label(item.question.explain)}
+        };return}
+        window(data.questions){row->val q=row.content as QuestionDraft;label(q.prompt,24f,true);label(q.topic,17f);action("Edit question"){editQuestion(row)};action("Delete question"){ui.confirm("Delete this question? Frozen historical attempts remain."){learning{delete(row.id,row.revision)}}};ui.sourceButton(q.source)}
+    }
+    private fun editQuestion(row:LearningEntry?){
+        val old=row?.content as? QuestionDraft
+        ui.choose("Question type",listOf("Single choice","Multiple choice","True / False")){i->
+            val type=QuestionType.entries[i]
+            val fields=mutableListOf("Topic" to (old?.topic?:""),"Prompt" to (old?.prompt?:""))
+            if(type!=QuestionType.TRUE_FALSE)fields.add("Options (one per line)" to (old?.options?.joinToString("\n")?:""))
+            fields.add("Explanation" to (old?.explain?:""))
+            ui.fields("Question",fields){v->
+                val options=if(type==QuestionType.TRUE_FALSE)listOf("True","False")else v[2].lines().map{it.trim()}.filter{it.isNotEmpty()}
+                if(options.size !in 2..6){ui.message("Enter two to six options");return@fields}
+                val chosen:(Set<Int>)->Unit={correct->
+                    val save:(org.vaachak.study.core.ReaderSourceAnchor?)->Unit={source->learning{question(QuestionDraft(v[0],type,v[1],QuestionChoices(options,correct),v.last(),source),row)}}
+                    if(old==null)ui.selectSource(save)else save(old.source)
+                }
+                if(type==QuestionType.MULTIPLE)ui.chooseMany("Correct answers",options,emptySet(),chosen) else ui.choose("Correct answer",options){chosen(setOf(it))}
+            }
+        }
+    }
+    private fun selectPractice(){
+        val topics=data.questions.map{(it.content as QuestionDraft).topic}.distinct().sorted()
+        ui.choose("Practice topic",listOf("All topics")+topics){i->beginPractice(data.questions.filter{i==0||(it.content as QuestionDraft).topic==topics[i-1]}.take(20))}
+    }
+    private fun beginPractice(rows:List<LearningEntry>, independent:Boolean = true){if(rows.isEmpty()){ui.message("No questions available");return};practice=Practice(rows,independent);ui.redraw()}
+    private fun select(old:Set<Int>,i:Int,type:QuestionType)=if(type==QuestionType.MULTIPLE) {if(i in old)old-i else old+i} else setOf(i)
+    private fun practiceScreen(){
+        val p=practice?:return;val row=p.rows[p.answers.size.coerceAtMost(p.rows.lastIndex)];val q=row.content as QuestionDraft
+        ui.shell("Practice ${p.answers.size+1} / ${p.rows.size}",true);label(q.prompt,28f,true)
+        q.options.forEachIndexed{i,s->ui.action(s,i in p.selected){if(!p.feedback){p.selected=select(p.selected,i,q.type);ui.redraw()}}}
+        if(!p.feedback)action("Check answer"){if(p.selected.isEmpty())ui.message("Choose an answer")else{p.feedback=true;ui.redraw()}}else{
+            label(if(p.selected==q.correct)"Correct" else "Incorrect",24f,true);label("Answer: ${q.correct.sorted().joinToString("; "){q.options[it]}}");label(q.explain)
+            action(if(p.answers.size+1==p.rows.size)"Save practice result" else "Next question"){
+                if(p.answers.size+1==p.rows.size){val answers=p.answers+p.selected.let{listOf(it)};ui.work({store.learning{finish(p.id,p.rows,answers,now,p.independent)}}){practice=null;history=true;ui.refresh()}}
+                else {p.answers.add(p.selected);p.selected=emptySet();p.feedback=false;ui.redraw()}
+            }
+        }
+        action("Discard unfinished round"){ui.confirm("Discard this unsaved practice round?"){practice=null;ui.redraw()}}
+    }
+    private fun exams(){
+        label("Mock examinations",24f,true);label("Questions are frozen when the exam starts. The timer continues when you leave the application.",17f)
+        action("Start timed exam"){
+            if(data.questions.isEmpty()){ui.message("Add questions first");return@action}
+            val topics=data.questions.map{(it.content as QuestionDraft).topic}.distinct().sorted()
+            ui.choose("Exam topic",listOf("All topics")+topics){i->
+                val topic=topics.getOrNull(i-1);val count=data.questions.count{topic==null||(it.content as QuestionDraft).topic==topic}
+                ui.fields("Exam setup",listOf("Questions (1–${count.coerceAtMost(100)})" to count.coerceAtMost(10).toString(),"Minutes (1–180)" to "20","Wrong penalty (quarters: 0–4)" to "0")){v->
+                    val rules=runCatching{ExamRules(v[0].toInt(),v[1].toInt(),v[2].toInt())}.getOrNull()
+                    if(rules==null||rules.count>count){ui.message("Invalid exam settings");return@fields}
+                    ui.confirm("Start ${rules.count} questions for ${rules.minutes} minutes?"){change{store.exam{start(topic,rules,moment())}}}
+                }
+            }
+        }
+        window(data.examHeaders().sortedByDescending{(it.content as ExamHeader).timing.start.wall}){row->
+            val header=row.content as ExamHeader;val items=data.examItems(row.id).map{it.content as ExamItem};val score=ExamScore.calculate(items,header.rules)
+            label("${score.correct}/${score.total} correct · ${score.quarters/4.0} points",24f,true);label(header.end.name.lowercase(),17f)
+            action("Review answers"){ui.shell("Exam result",true);items.forEach{item->label(item.question.prompt,24f,true);label("Answer: ${item.question.correct.sorted().joinToString("; "){item.question.options[it]}}");label(item.question.explain)};action("Back to exams"){ui.redraw()}}
+            action("Retry missed questions"){beginPractice(items.filterNot{it.pointsCorrect}.map{it.questionEntry},false)}
+        }
+    }
+    private fun examScreen(view:ExamView){
+        ui.shell("Exam ${view.position+1} / ${view.questions.size}",true)
+        val clock=moment();val remaining=minOf(view.wallDeadline-clock.wall,view.elapsedDeadline-clock.elapsed).coerceAtLeast(0)
+        label("Time remaining: ${(remaining+59999)/60000} min · ${view.questions.count{it.selected.isNotEmpty()}} answered",17f)
+        val q=view.questions[view.position];label(q.prompt,28f,true)
+        fun apply(action:ExamAction){change{store.exam{apply(view.id,view.revision,action,moment())}}}
+        q.options.forEachIndexed{i,s->ui.action(s,i in q.selected){apply(ExamAction.Select(select(q.selected,i,q.type)))}}
+        action("Clear answer"){apply(ExamAction.Select(emptySet()))};action(if(q.flagged)"Remove flag" else "Flag question"){apply(ExamAction.Flag)}
+        if(view.position>0)action("Previous question"){apply(ExamAction.Navigate(view.position-1))}
+        if(view.position+1<view.questions.size)action("Next question"){apply(ExamAction.Navigate(view.position+1))}
+        action("Jump to question"){ui.choose("Question",view.questions.mapIndexed{i,x->"${i+1} · ${if(x.flagged)"Flagged" else if(x.selected.isEmpty())"Unanswered" else "Answered"}"}){apply(ExamAction.Navigate(it))}}
+        action("Submit exam"){ui.confirm("Submit this exam? Answers can no longer change."){apply(ExamAction.Submit)}}
+        // No per-second redraw on E Ink; a single deadline event refreshes the persisted clock.
+        if (ui.foreground) timer.postDelayed({apply(ExamAction.Refresh)},remaining.coerceAtLeast(1))
+    }
+    private fun curriculum(){
+        label("Offline tutor",24f,true);label("Author lessons, objectives and questions. Feedback uses your authored answers and explanations; no AI.",17f)
+        action("Learning preferences"){preferences()}
+        action("New curriculum"){ui.fields("Curriculum",listOf("Name" to "")){v->tutor{subject(v[0])}}}
+        val subjects=data.tutorEntries().filter{it.content is TutorSubject}
+        val topics=data.tutorEntries().filter{it.content is TutorTopic}
+        subjects.forEach{s->
+            label((s.content as TutorSubject).name,24f,true)
+            action("Add topic"){createTopic(s)}
+            topics.filter{(it.content as TutorTopic).subject==s.id}.sortedBy{(it.content as TutorTopic).sequence}.forEach{row->topic(row)}
+        }
+        val evidence=TutorLedger(data.entries).evidence(now)
+        if(evidence.isNotEmpty()){label("Learning evidence",24f,true);evidence.forEach{e->val t=topics.firstOrNull{it.id==e.topic.id}?.content as? TutorTopic;label(t?.title?:"Topic",20f,true);label("Objectives ${e.acknowledged}/${e.objectives} · Understanding ${e.understanding.percentage?.let{"$it%"}?:"Not assessed"} · ${e.understanding.total} responses",17f)}}
+    }
+    private fun preferences(){
+        val previous=data.tutorEntries().singleOrNull{(it.content as? TutorPreferences)?.subject==null && it.content is TutorPreferences}
+        val old=previous?.content as? TutorPreferences
+        ui.fields("Learning preferences",listOf("Goal" to (old?.goal?:"Learn consistently"),"Language" to (old?.language?:"English"),"Minutes per day" to (old?.minutes?:30).toString(),"Goal date (YYYY-MM-DD, optional)" to (old?.goalDate?.toString()?:""))){v->
+            val minutes=v[2].toIntOrNull();val date=runCatching{v[3].takeIf{it.isNotBlank()}?.let(java.time.LocalDate::parse)}
+            if(minutes==null||minutes !in 5..180||date.isFailure){ui.message("Invalid minutes or goal date");return@fields}
+            ui.choose("Pace",listOf("Gentle","Standard","Intensive")){pace->
+                ui.choose("Depth",listOf("Overview","Standard","Detailed")){depth->
+                    ui.choose("Level",listOf("Unset","Beginner","Intermediate","Advanced")){level->
+                        tutor{preferences(TutorPreferences(null,v[0],v[1],TutorStudySettings(TutorLevel.entries[level],TutorPace.entries[pace],TutorDepth.entries[depth],minutes,TutorHints.ON_REQUEST),date.getOrNull()),previous?.ref())}
+                    }
+                }
+            }
+        }
+    }
+    private fun createTopic(subject:LearningEntry, old:LearningEntry?=null){
+        val previous=old?.content as? TutorTopic
+        val existing=data.tutorEntries().filter{(it.content as? TutorTopic)?.subject==subject.id && it.id!=old?.id}
+        ui.fields("Topic",listOf("Topic title" to (previous?.title?:""),"Objectives (one per line)" to (previous?.objectives?.joinToString("\n"){it.label}?:""))){v->
+            val labels=v[1].lines().map(String::trim).filter(String::isNotEmpty)
+            if(labels.size !in 1..TutorLimits.OBJECTIVES || labels.distinct().size!=labels.size){ui.message("Enter one to twenty distinct objectives");return@fields}
+            ui.chooseMany("Prerequisites",existing.map{(it.content as TutorTopic).title},existing.indices.filter{existing[it].id in previous?.prerequisites.orEmpty()}.toSet()){prereq->
+                val questions=data.questions
+                ui.chooseMany("Attach authored questions",questions.map{(it.content as QuestionDraft).prompt},questions.indices.filter{i->previous?.questions?.any{it.matches(questions[i])}==true}.toSet()){qs->
+                    ui.selectSource{source->tutor{
+                        val objectives=labels.map{label->previous?.objectives?.firstOrNull{it.label==label}?:TutorObjective(UUID.randomUUID(),label)}
+                        topic(TutorTopic(subject.id,v[0],previous?.sequence?:existing.size,TutorTopicLinks(prereq.sorted().map{existing[it].id},objectives,qs.sorted().map{questions[it].ref()}),source),old?.ref())
+                    }}
+                }
+            }
+        }
+    }
+    private fun topic(row:LearningEntry){
+        val topic=row.content as TutorTopic
+        val lesson=data.tutorEntries().firstOrNull{(it.content as? TutorLesson)?.topic?.id==row.id}
+        label(topic.title,24f,true);label(topic.objectives.joinToString("\n"){it.label},17f)
+        val blockers=TutorLedger(data.entries).blockers(row.ref())
+        if(blockers.isNotEmpty())label("Prerequisites incomplete",17f)
+        ui.sourceButton(topic.source)
+        val subject=data.entries.firstOrNull{it.id==topic.subject}
+        if(subject!=null) action("Edit topic"){ui.confirm("Editing creates a new topic revision; existing lesson and evidence may become stale."){createTopic(subject,row)}}
+        action(if(lesson==null)"Author lesson" else "Replace lesson"){authorLesson(row,lesson)}
+        if(lesson!=null && (lesson.content as TutorLesson).topic.matches(row))action("Start lesson"){
+            if(blockers.isEmpty())change{store.tutor{startLesson(lesson.ref(),false)}}else ui.confirm("Prerequisites incomplete. Explicitly override for this lesson?"){change{store.tutor{startLesson(lesson.ref(),true)}}}
+        }
+        if(topic.questions.isNotEmpty()&&blockers.isEmpty())action("Start diagnostic"){change{store.tutor{startDiagnostic(row.ref())}}}
+        val available=data.cards; val mapping=data.tutorEntries().mapNotNull{it.content as? TutorCardMapping}.firstOrNull{it.topic.matches(row)}
+        action("Map recall cards"){ui.chooseMany("Recall cards",available.map{(it.content as LearningCard).draft.front},available.indices.filter{available[it].id in mapping?.cards.orEmpty()}.toSet()){ids->tutor{mapCards(row.ref(),ids.sorted().map{available[it].id})}}}
+    }
+    private fun authorLesson(row:LearningEntry,old:LearningEntry?){
+        val topic=row.content as TutorTopic;val objective=topic.objectives.first()
+        val previous=(old?.content as? TutorLesson)?.blocks
+        val specs=topic.objectives.map{o->"Explanation: ${o.label}" to (previous?.firstOrNull{it.objective==o.id && it.kind==TutorBlockKind.EXPLANATION}?.text?:"")}
+        ui.fields("Authored lesson",specs+listOf("Self-review prompt (optional)" to "","Model answer (optional)" to "","Hint (optional)" to "")){v->
+            val questions=data.questions.filter{q->topic.questions.any{it.matches(q)}}
+            ui.chooseMany("Include question blocks",questions.map{(it.content as QuestionDraft).prompt}){ids->tutor{
+                val blocks=topic.objectives.mapIndexed{i,o->TutorBlock(TutorBlockKind.EXPLANATION,o.id,v[i])}.toMutableList()
+                val n=topic.objectives.size
+                if(v[n].isNotBlank())blocks.add(TutorBlock(TutorBlockKind.SELF_REVIEW,objective.id,v[n],listOf(v[n+2]).filter{it.isNotBlank()},v[n+1]))
+                ids.sorted().forEach{i->blocks.add(TutorBlock(TutorBlockKind.QUESTION,objective.id,"Check understanding",question=questions[i].ref()))}
+                lesson(TutorLesson(row.ref(),blocks),old?.ref())
+            }}
+        }
+    }
+    private fun lessonScreen(view:TutorLessonView){
+        ui.shell("Lesson ${view.cursor+1} / ${view.count}",true);label(view.text,24f)
+        fun act(a:TutorLessonAction)=change{store.tutor{lessonAction(view.ref,a)}}
+        view.hints.forEach{label("Hint: $it")};if(view.canHint)action("Show hint"){act(TutorLessonAction.Hint)}
+        if(view.canReveal)action("Reveal model answer"){act(TutorLessonAction.Reveal)};view.example?.let{label(it)}
+        if(view.prompt!=null){label(view.prompt,28f,true);view.options.forEachIndexed{i,s->ui.action(s,i in view.selected){if(!view.checked)act(TutorLessonAction.Select(select(view.selected,i,requireNotNull(view.type))))}};if(!view.checked)action("Check answer"){act(TutorLessonAction.Check)}else{label(if(view.correctness==true)"Correct" else "Incorrect");view.explanation?.let{label(it)}}}
+        if(!view.done)action("Acknowledge objective"){act(TutorLessonAction.Acknowledge)}else label("Acknowledged",17f)
+        if(view.cursor>0)action("Previous block"){act(TutorLessonAction.Navigate(view.cursor-1))};if(view.cursor+1<view.count)action("Next block"){act(TutorLessonAction.Navigate(view.cursor+1))}
+        if(view.readyToFinish)action("Complete lesson"){act(TutorLessonAction.Finish)}
+        action("Discard lesson progress"){ui.confirm("Discard this active lesson?"){tutor{discardLesson(view.ref)}}}
+    }
+    private fun diagnosticScreen(view:TutorDiagnosticView){
+        val q=view.prompts[view.cursor];ui.shell("Diagnostic ${view.cursor+1} / ${view.prompts.size}",true);label(q.prompt,28f,true)
+        fun answer(indices:Set<Int>,cursor:Int)=change{store.tutor{diagnosticAnswer(view.ref,indices,cursor)}}
+        q.options.forEachIndexed{i,s->ui.action(s,i in q.selected){answer(select(q.selected,i,q.type),view.cursor)}}
+        action("Clear answer"){answer(emptySet(),view.cursor)}
+        if(view.cursor>0)action("Previous question"){answer(q.selected,view.cursor-1)}
+        if(view.cursor+1<view.prompts.size)action("Next question"){answer(q.selected,view.cursor+1)}
+        action("Submit diagnostic"){ui.confirm("Submit diagnostic answers?"){ui.work({store.tutor{submitDiagnostic(view.ref,now)}}){result->ui.message("Diagnostic: ${result.score?.correct}/${result.score?.total} correct");ui.refresh()}}}
+        action("Discard diagnostic"){ui.confirm("Discard this active diagnostic?"){tutor{discardDiagnostic(view.ref)}}}
+    }
+    private fun planner(){
+        val today=tutorPlanDate(now,ZoneId.systemDefault().id)
+        label("Daily learning plan · ${today.date}",24f,true)
+        val suggested=TutorPlannerEngine(data,now,ui.unavailable(data)).preferences(null)?.minutes?:30
+        action("Preview plan"){ui.fields("Daily budget",listOf("Minutes (5–180)" to suggested.toString())){v->val budget=v[0].toIntOrNull();if(budget==null||budget !in 5..180)ui.message("Enter 5–180 minutes")else ui.work({val d=store.read();TutorPlannerEngine(d,now,ui.unavailable(d)).preview(today,budget)}){preview=it;planSelection=it.tasks;ui.redraw()}}}
+        preview?.let { p ->
+            val selection = planSelection
+            label("Preview · ${selection.sumOf { it.minutes }} of ${p.budget} minutes",24f,true)
+            selection.forEach { label(taskLabel(it)) }
+            label("${p.blocked} blocked · ${p.withoutMaterial} without material",17f)
+            action("Choose plan tasks") {
+                ui.chooseMany("Select tasks within the budget",p.choices.map(::taskLabel),p.choices.indices.filter { i -> selection.any { it.key()==p.choices[i].key() } }.toSet()) { indices ->
+                    val proposed=indices.sorted().map { p.choices[it] }
+                    if(runCatching { validatePlanTasks(p.budget,proposed) }.isFailure) ui.message("Choose non-overlapping tasks within your budget")
+                    else { planSelection=proposed;ui.redraw() }
+                }
+            }
+            if(selection.isNotEmpty())action("Accept this plan") { ui.confirm("Save this plan as the current plan?") {
+                ui.work({store.tutor{acceptPlan(p,selection,now,ui.unavailable(snapshot),tutorPlans(snapshot).isNotEmpty())}}){preview=null;planSelection=emptyList();ui.refresh()}
+            }}
+        }
+        val plans=tutorPlans(data);val latest=plans.firstOrNull()?:return
+        val view=TutorPlannerEngine(data,now,ui.unavailable(data)).view(latest)
+        label("Accepted ${view.date.date} · ${view.tasks.count{it.status==TutorTaskStatus.COMPLETED}}/${view.tasks.size} completed",24f,true)
+        view.tasks.forEach{row->label(taskLabel(row.task),20f,true);label(row.status.name.lowercase(),17f);if(row.status==TutorTaskStatus.PENDING){action("Start task"){launch(view,row)};action("Defer until tomorrow"){tutor{disposition(view.ref,row.index,TutorTaskStatus.DEFERRED,today.date.plusDays(1),now)}};action("Skip task"){ui.confirm("Skip this task?"){tutor{disposition(view.ref,row.index,TutorTaskStatus.SKIPPED,null,now)}}};if(row.task.kind==TutorTaskKind.READING)action("Confirm reading completed"){tutor{disposition(view.ref,row.index,TutorTaskStatus.COMPLETED,null,now)}}}}
+        action("Save completed task progress"){tutor{savePlanProgress(now)}}
+        label("${plans.size} accepted plan revisions",17f)
+        if(plans.size>1)action("Plan history"){ui.choose("Accepted plans",plans.map{(it.content as TutorAcceptedPlan).let{p->"${p.date.date} · revision ${p.ordinal}"}}){i->
+            val saved=TutorPlannerEngine(data,now,ui.unavailable(data)).view(plans[i]);ui.shell("Accepted plan history",true)
+            label("${saved.date.date} · ${saved.budget} minutes",24f,true);saved.tasks.forEach{label(taskLabel(it.task));label(it.status.name.lowercase(),17f)};action("Back to planner"){ui.redraw()}
+        }}
+    }
+    private fun taskLabel(t:TutorPlanTask):String {
+        val title=t.topic?.let{r->data.entries.firstOrNull{it.id==r.id}?.content as? TutorTopic}?.title
+        return "${t.kind.name.lowercase().replaceFirstChar{it.uppercase()}}${title?.let{" · $it"}?:""} · ${t.targets.size} item(s) · ${t.minutes} min"
+    }
+    private fun launch(view:TutorPlanView,row:TutorPlanTaskView){
+        ui.work({store.tutor{planTask(view.ref,row.index,now,ui.unavailable(snapshot))}}){task->
+            val entries=task.targets.mapNotNull{ref->data.entries.firstOrNull{ref.matches(it)}}
+            when(task.kind){
+                TutorTaskKind.REVIEW->beginReview(entries)
+                TutorTaskKind.PRACTICE->beginPractice(entries)
+                TutorTaskKind.LESSON->change{store.tutor{startLesson(task.targets.single(),false)}}
+                TutorTaskKind.DIAGNOSTIC->change{store.tutor{startDiagnostic(requireNotNull(task.topic),task.targets)}}
+                TutorTaskKind.READING->{val anchor=(entries.singleOrNull()?.content as? TutorTopic)?.source;if(anchor==null)ui.message("Reading source unavailable")else ui.openSource(anchor)}
+            }
+        }
+    }
+    private fun <T> window(rows:List<T>,show:(T)->Unit){
+        val start=index.coerceAtMost((rows.size-1).coerceAtLeast(0)/8*8)
+        rows.drop(start).take(8).forEach(show)
+        if(start>0)action("Previous 8"){index=(start-8).coerceAtLeast(0);ui.redraw()}
+        if(start+8<rows.size)action("Next 8"){index=start+8;ui.redraw()}
+    }
+}

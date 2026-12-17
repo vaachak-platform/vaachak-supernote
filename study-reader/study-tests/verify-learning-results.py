@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Require the D03 Gradle unit tests to execute; no skip/zero-test success."""
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+EXPECTED = {
+    'ExamEngineTest': 10, 'LearningEngineTest': 11, 'LocalLearningStoreTest': 6,
+    'TutorCoverageTest': 8, 'TutorCoverageValidationTest': 3, 'TutorEngineTest': 15,
+    'TutorPlanningTest': 9, 'TutorPlanContractTest': 4,
+}
+root = Path(sys.argv[1])
+total = 0
+for name, minimum in EXPECTED.items():
+    path = root / ('TEST-org.vaachak.study.core.vault.' + name + '.xml')
+    report = ET.parse(path).getroot()
+    count = int(report.attrib['tests'])
+    assert count >= minimum, (name, count, minimum)
+    assert all(int(report.get(key, '0')) == 0 for key in ('errors', 'failures', 'skipped')), name
+    assert len(report.findall('testcase')) == count, name
+    total += count
+    print(f'PASS: {name}: {count} tests')
+print(f'PASS: {total} D03 learning unit tests executed without failure or skip')

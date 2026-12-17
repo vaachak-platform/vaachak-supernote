@@ -45,7 +45,7 @@ Both write PNGs to `screenshots/release/`.
 
 - `:core` – shared Supernote pieces: e-ink detection, refresh policy, theme, settings.
 - `:leisure` – the reading app (`org.vaachak.supernote.leisure`).
-- `:study` / `:study-core` are planned for the V2 Study rewrite; see [Study V2 architecture](docs/STUDY_V2_ARCHITECTURE.md). The legacy experimental port is not a published Study release.
+- `study-reader/` is the separate AGPL Study candidate with native reading and the D03 offline learning shell; see [D03](docs/STUDY_V2_D03.md). The legacy experimental port is not a published Study release.
 
 The comic engine (`ui/comics`) comes from Leisure Vaachak and is kept close to it so fixes can move between the two.
 
@@ -78,3 +78,5 @@ The approved direction is a Vaachak-owned Kotlin/Rust architecture inspired by I
 ## License
 
 Independent Vaachak modules and Leisure: MIT (see [LICENSE](LICENSE)). The separate Study reader and its adaptations: AGPL-3.0-only (see [Study reader license](study-reader/LICENSE)). CBR support uses junrar, which carries the UnRAR licence. Catalog downloads use OkHttp (Apache 2.0). `leisure/src/main/res/raw/catalog_roots.pem` is Mozilla's CA certificate list as packaged by [certifi](https://github.com/certifi/python-certifi) 2026.11.20 (MPL 2.0, unmodified apart from comment lines removed).
+
+The [D03 learning candidate](docs/STUDY_V2_D03.md) reuses the published Vaachak Study learning domain with a private unencrypted local store and native E Ink shell. Original MIT notices are retained in the combined AGPL Study build. Complete functional, visual, migration, security and physical-device release qualification remains outstanding.

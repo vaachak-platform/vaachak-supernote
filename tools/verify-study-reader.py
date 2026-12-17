@@ -10,7 +10,7 @@ assert "launchable-activity: name='dev.jraghavan.inkread.StudyHomeActivity'" in 
 for denied in ['android.permission.INTERNET','android.permission.REQUEST_INSTALL_PACKAGES','android.permission.MANAGE_EXTERNAL_STORAGE','android.permission.READ_EXTERNAL_STORAGE','android.permission.WRITE_EXTERNAL_STORAGE','com.ratta.supernote.knowledge.permission']:
     assert denied not in info, denied
 with zipfile.ZipFile(apk) as z:
-    assert {"assets/study-license/LICENSE", "assets/study-license/LICENSES-3RDPARTY.md"} <= set(z.namelist())
+    assert {"assets/study-license/LICENSE", "assets/study-license/LICENSES-3RDPARTY.md", "assets/study-license/VAACHAK-STUDY-MIT.txt"} <= set(z.namelist())
     libs={p for p in z.namelist() if p.startswith('lib/') and p.endswith('.so')}
     assert libs=={'lib/arm64-v8a/libreader.so','lib/arm64-v8a/libpdfium.so'},libs
     for lib in libs:

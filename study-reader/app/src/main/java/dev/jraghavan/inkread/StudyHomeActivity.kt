@@ -4,147 +4,249 @@ package dev.jraghavan.inkread
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.view.WindowManager
+import android.widget.*
 import java.io.File
+import java.util.concurrent.Executors
+import org.vaachak.study.core.ReaderEdition
+import org.vaachak.study.core.ReaderSourceAnchor
+import org.vaachak.study.core.vault.*
 
-/** Transitional offline launcher. Reader shell and native engine retain upstream JNI identities. */
+/** Native, monochrome, non-animated Study shell. Reader and live-ink path are unchanged. */
 class StudyHomeActivity : Activity() {
     private val titles by lazy { getSharedPreferences("study_titles", MODE_PRIVATE) }
     private val links by lazy { getSharedPreferences("study_links", MODE_PRIVATE) }
+    private val settings by lazy { getSharedPreferences("study_ui", MODE_PRIVATE) }
+    internal val store by lazy { LocalLearningStore(File(filesDir, "study-learning/v1.bin")) }
+    internal val learning by lazy { StudyLearningUi(this) }
+    internal var data = LearningSnapshot(emptyList())
+        private set
+    private var files = emptyList<File>()
+    private var recent: String? = null
+    private var page = "Home"
     private var busy = false
-
+    private var loaded = false
+    internal var foreground = false
+        private set
+    private var filter = "All"
+    private var query = ""
+    private var offset = 0
+    internal lateinit var body: LinearLayout
+        private set
+    internal val extra get() = settings.getBoolean("extra_large", false)
+    internal val now get() = System.currentTimeMillis()
+    internal val books get() = files.filterNot { it.name.startsWith("notebook-") }
+    internal val notes get() = files.filter { it.name.startsWith("notebook-") }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setBackgroundColor(Color.WHITE)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        if (!settings.getBoolean("reader_defaults_set", false)) {
+            DisplayPrefs(this).uiScale = 1.3f
+            DisplayPrefs(this).fullRefreshEvery = 5
+            settings.edit().putBoolean("reader_defaults_set", true).apply()
+        }
+        shell("Vaachak Study", true); label("Opening local study workspace…")
     }
-
-    override fun onResume() {
-        super.onResume()
-        showLibrary()
+    override fun onResume() { super.onResume(); foreground = true; refresh() }
+    override fun onPause() { foreground = false; learning.pause(); super.onPause() }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (loaded && !busy) render()
     }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private fun label(value: String, size: Float) = TextView(this).apply {
-        text = value
-        textSize = size
-        setTextColor(Color.BLACK)
-        setPadding(0, dp(12), 0, dp(8))
+    @Deprecated("Platform back callback retained for Android API 27")
+    override fun onBackPressed() {
+        if (busy) return
+        if (learning.back()) return
+        if (page != "Home") navigate("Home") else super.onBackPressed()
     }
-
-    private fun action(value: String, onClick: () -> Unit) = Button(this).apply {
-        text = value
-        textSize = 20f
-        isAllCaps = false
-        minHeight = dp(60)
-        setOnClickListener { if (!busy) onClick() }
-    }
-
-    private fun title(file: File): String = titles.getString(file.name, null)
+    internal fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    internal fun title(file: File): String = titles.getString(file.name, null)
         ?: Books.metaTitle(this, file.name) ?: file.nameWithoutExtension
-
-    private fun showLibrary() {
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(20), dp(24), dp(24))
-            setBackgroundColor(Color.WHITE)
-        }
-        column.addView(label("Vaachak Study — Reader V2", 30f))
-        column.addView(label("Development candidate · Offline · InkRead-derived reader", 17f))
-        column.addView(action("Import PDF / EPUB") { openPicker() })
-        column.addView(action("New notebook") { nameNotebook(null) })
-        val files = Books.list(this).filter { it.extension in setOf("pdf", "epub") }
-        val books = files.filterNot { it.name.startsWith("notebook-") }
-        val notes = files.filter { it.name.startsWith("notebook-") }
-        column.addView(label("Library", 24f))
-        if (books.isEmpty()) column.addView(label("No imported books", 17f))
-        books.forEach { file ->
-            column.addView(action(title(file)) { open(file) })
-            column.addView(action("New linked notebook") { nameNotebook(file) })
-        }
-        column.addView(label("Notebooks", 24f))
-        if (notes.isEmpty()) column.addView(label("No notebooks", 17f))
-        notes.forEach { file ->
-            column.addView(action(title(file)) { open(file) })
-            val source = links.getString(file.name, null)?.let { id -> books.find { it.name == id } }
-            if (source != null) column.addView(action("Return to ${title(source)}") { open(source) })
-        }
-        column.addView(label("Reader foundation: InkRead (AGPL-3.0-only). See bundled source and notices.", 17f))
-        setContentView(ScrollView(this).apply { addView(column, ViewGroup.LayoutParams(-1, -2)) })
+    internal fun message(value: String) { Toast.makeText(this, value, Toast.LENGTH_LONG).show() }
+    internal fun label(value: String, size: Float = 20f, strong: Boolean = false): TextView = TextView(this).apply {
+        text = value; textSize = size * if (extra) 1.2f else 1f
+        setTextColor(Color.BLACK); setLineSpacing(dp(4).toFloat(), 1f)
+        if (strong) setTypeface(null, Typeface.BOLD)
+        setPadding(0, dp(9), 0, dp(8)); body.addView(this)
     }
-
-    private fun openPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf", "application/epub+zip", "application/octet-stream"))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun button(value: String, active: Boolean = false, onClick: () -> Unit): Button = Button(this).apply {
+        text = value; textSize = if (extra) 24f else 20f; isAllCaps = false
+        minHeight = dp(60); setTextColor(if (active) Color.WHITE else Color.BLACK)
+        background = GradientDrawable().apply {
+            setColor(if (active) Color.BLACK else Color.WHITE); setStroke(dp(1).coerceAtLeast(1), Color.BLACK)
+            cornerRadius = dp(3).toFloat()
         }
-        try { startActivityForResult(intent, PICK) }
-        catch (e: android.content.ActivityNotFoundException) { message("No file picker available") }
+        setPadding(dp(12), dp(8), dp(12), dp(8)); setOnClickListener { if (!busy) onClick() }
     }
-
-    @Deprecated("Activity result callback retained for API 27 platform-only shell")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        runFileWork {
-            val file = Books.importFrom(this, uri) ?: error("Cannot import this publication")
-            file
+    internal fun action(value: String, active: Boolean = false, onClick: () -> Unit) {
+        body.addView(button(value, active, onClick), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+    }
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+    internal fun shell(heading: String, focus: Boolean = false) {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Color.WHITE) }
+        val wide = resources.configuration.screenWidthDp >= 600
+        val main = column()
+        val sections = listOf("Home", "Library", "Notebooks", "Flashcards", "Practice", "Exams", "Tutor", "Planner", "Settings")
+        if (!focus) {
+            val nav = LinearLayout(this).apply { orientation = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(dp(8),dp(8),dp(8),dp(8)) }
+            sections.forEach { name -> nav.addView(button(name, page == name) { navigate(name) }, LinearLayout.LayoutParams(if (wide) -1 else -2, -2).apply { bottomMargin = dp(6); marginEnd = dp(6) }) }
+            if (wide) root.addView(ScrollView(this).apply { addView(nav) }, LinearLayout.LayoutParams(dp(if (extra) 210 else 174), -1))
+            else main.addView(HorizontalScrollView(this).apply { addView(nav) }, LinearLayout.LayoutParams(-1, -2))
+        }
+        val header = TextView(this).apply { text = heading; textSize = if (extra) 38f else 32f; setTextColor(Color.BLACK); setTypeface(null,Typeface.BOLD); setPadding(dp(24),dp(18),dp(24),dp(12)) }
+        main.addView(header)
+        body = column().apply { setPadding(dp(24),dp(6),dp(24),dp(24)); isFocusableInTouchMode = true }
+        main.addView(ScrollView(this).apply { addView(body, ViewGroup.LayoutParams(-1,-2)) }, LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(main, LinearLayout.LayoutParams(0,-1,1f)); setContentView(root); body.requestFocus()
+    }
+    internal fun navigate(to: String) { if (busy) return; learning.resetFocus(); page = to; offset = 0; render() }
+    private fun render() {
+        if (!loaded) return
+        if (learning.renderFocus()) return
+        shell(if (page == "Home") "Vaachak Study" else page)
+        when (page) {
+            "Home" -> home()
+            "Library" -> library(false)
+            "Notebooks" -> library(true)
+            "Settings" -> preferences()
+            else -> learning.render(page)
         }
     }
-
-    private fun nameNotebook(source: File?) {
-        val field = EditText(this).apply { hint = "Notebook title"; textSize = 20f; setSingleLine(true) }
-        AlertDialog.Builder(this).setTitle(if (source == null) "New notebook" else "Notebook linked to ${title(source)}")
-            .setView(field).setNegativeButton("Cancel", null).setPositiveButton("Create") { _, _ ->
-                val title = field.text.toString().trim().take(100)
-                if (title.isEmpty()) message("Enter a notebook title") else runFileWork {
-                    val file = StudyFiles.createNotebook(Books.dir(this), NOTE_PAGES)
-                    if (!titles.edit().putString(file.name, title).commit()) error("Title could not be saved")
-                    if (source != null && !links.edit().putString(file.name, source.name).commit()) error("Link could not be saved")
-                    file
-                }
-            }.show()
+    internal fun redraw() = render()
+    private fun home() {
+        label("Continue reading",24f,true)
+        val last = books.firstOrNull { it.name == recent }
+        if (last != null) action("${title(last)} · ${Books.progress(this,last.name)}%") { open(last) }
+        else label("Import a publication to begin.")
+        val due = data.due(now).size
+        label("Today's study",24f,true)
+        action("$due due cards") { navigate("Flashcards") }
+        action("Daily learning plan") { navigate("Planner") }
+        label("Recent notebooks",24f,true)
+        notes.sortedByDescending { Books.lastOpened(this,it.name) }.take(3).forEach { file -> action(title(file)) { open(file) } }
+        action("Import PDF / EPUB") { openPicker(PICK_BOOK) }
+        action("New notebook") { nameNotebook(null) }
+        label("${data.reviews.size} reviews · ${data.attempts.size} practice attempts · ${data.examHeaders().size} exams",17f)
     }
-
-    private fun runFileWork(work: () -> File) {
-        busy = true
-        Thread {
-            val result = runCatching(work)
-            runOnUiThread {
-                busy = false
-                if (!isFinishing && !isDestroyed) {
-                    showLibrary()
-                    result.onSuccess { open(it) }.onFailure { message("Operation failed; existing books retained") }
-                }
+    private fun library(notebooks: Boolean) {
+        action(if (notebooks) "New notebook" else "Import PDF / EPUB") { if (notebooks) nameNotebook(null) else openPicker(PICK_BOOK) }
+        action(if (query.isBlank()) "Search" else "Search: $query") { fields("Search", listOf("Title" to query)) { query = it[0]; offset=0; render() } }
+        if (query.isNotBlank()) action("Clear search") { query=""; offset=0; render() }
+        if (!notebooks) action("Format: $filter") { choose("Publication format",listOf("All","PDF","EPUB")) { filter=listOf("All","PDF","EPUB")[it]; offset=0; render() } }
+        val rows = (if (notebooks) notes else books).filter { title(it).contains(query,true) && (notebooks || filter=="All" || it.extension.equals(filter,true)) }.sortedBy { title(it).lowercase() }
+        label("${rows.size} ${if(notebooks) "notebooks" else "publications"}",17f)
+        rows.drop(offset).take(12).forEach { file ->
+            label(title(file),24f,true)
+            action(if (notebooks) "Open notebook" else "Read · ${Books.progress(this,file.name)}%") { open(file) }
+            action("Rename") { fields("Rename",listOf("Title" to title(file))) { values ->
+                val value=values[0].trim().take(100); if(value.isBlank()) message("Enter a title") else work({ check(titles.edit().putString(file.name,value).commit()) }) { refresh() }
+            } }
+            if (!notebooks) action("New linked notebook") { nameNotebook(file) }
+            else links.getString(file.name,null)?.let { id ->
+                val source=books.firstOrNull { it.name==id }
+                if(source==null) label("Linked publication unavailable",17f) else action("Return to ${title(source)}") { open(source) }
             }
-        }.start()
-    }
-
-    private fun open(file: File) {
-        if (!file.isFile || file.canonicalFile.parentFile != Books.dir(this).canonicalFile) {
-            message("Document unavailable")
-            return
         }
-        startActivity(Intent(this, ReaderActivity::class.java)
-            .putExtra(ReaderActivity.EXTRA_BOOK_PATH, file.absolutePath)
-            .putExtra(ReaderActivity.EXTRA_BOOK_ID, file.name))
+        if(offset>0) action("Previous 12") { offset=(offset-12).coerceAtLeast(0); render() }
+        if(offset+12<rows.size) action("Next 12") { offset+=12; render() }
     }
-
-    private fun message(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
-
-    private companion object {
-        const val PICK = 120
-        const val NOTE_PAGES = 20
+    private fun preferences() {
+        label("Appearance",24f,true)
+        action(if(extra) "Typography: Extra large" else "Typography: Standard") {
+            settings.edit().putBoolean("extra_large",!extra).apply(); render()
+        }
+        val prefs=DisplayPrefs(this)
+        action("Reader controls: ${DisplayPrefs.uiScaleLabel(prefs.uiScale)}") {
+            choose("Reader control size",listOf("Large","Extra large","Largest")) { prefs.uiScale=listOf(1.15f,1.3f,1.5f)[it]; render() }
+        }
+        action("Full refresh every ${prefs.fullRefreshEvery} pages") {
+            choose("Reader refresh cadence",listOf("3 pages","5 pages","10 pages")) { prefs.fullRefreshEvery=listOf(3,5,10)[it]; render() }
+        }
+        action("Redraw workspace") { render() }
+        label("Offline only · Local study data is not encrypted. No accounts, AI or network access. Reader: InkRead-derived AGPL-3.0-only.",17f)
     }
+    internal fun choose(heading: String, options: List<String>, select: (Int)->Unit) {
+        if(options.isEmpty()) { message("No available items"); return }
+        AlertDialog.Builder(this).setTitle(heading).setItems(options.toTypedArray()) { _,i -> if(!busy) select(i) }.setNegativeButton("Cancel",null).show()
+    }
+    internal fun chooseMany(heading:String, options:List<String>, selected:Set<Int> = emptySet(), done:(Set<Int>)->Unit) {
+        val values=selected.toMutableSet()
+        AlertDialog.Builder(this).setTitle(heading).setMultiChoiceItems(options.toTypedArray(),BooleanArray(options.size){it in selected}) { _,i,on -> if(on) values.add(i) else values.remove(i) }
+            .setNegativeButton("Cancel",null).setPositiveButton("Confirm") { _,_->if(!busy) done(values.toSet()) }.show()
+    }
+    internal fun fields(heading:String, specs:List<Pair<String,String>>, done:(List<String>)->Unit) {
+        val c=column().apply{setPadding(dp(16),dp(8),dp(16),dp(8));isFocusableInTouchMode=true}
+        val edits=specs.map { (hint,value) -> EditText(this).apply{this.hint=hint;setText(value);textSize=20f;minHeight=dp(60);c.addView(this)} }
+        val dialog=AlertDialog.Builder(this).setTitle(heading).setView(ScrollView(this).apply{addView(c)}).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save") { _,_->if(!busy) done(edits.map{it.text.toString()}) }.create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); c.requestFocus();dialog.show()
+    }
+    internal fun confirm(text:String, done:()->Unit) { AlertDialog.Builder(this).setMessage(text).setNegativeButton("Cancel",null).setPositiveButton("Confirm"){_,_->if(!busy)done()}.show() }
+    internal fun selectSource(done:(ReaderSourceAnchor?)->Unit) {
+        val choices=books.toList();choose("Source publication (document-level)",listOf("No source")+choices.map(::title)) { index ->
+            if(index==0) done(null) else {
+                val file=choices[index-1]; val hash=file.nameWithoutExtension
+                try { val edition=ReaderEdition("local",file.name,hash);done(if(file.extension=="pdf") ReaderSourceAnchor.Pdf(edition,0) else ReaderSourceAnchor.Epub(edition,"document")) }
+                catch (_:IllegalArgumentException) { message("Source edition unavailable") }
+            }
+        }
+    }
+    internal fun sourceButton(source:ReaderSourceAnchor?) { if(source!=null) action("Return to source publication") { openSource(source) } }
+    internal fun openSource(source:ReaderSourceAnchor) {
+        val file=books.firstOrNull{it.name==source.edition.documentId}
+        if(file==null) message("Source publication unavailable") else open(file)
+    }
+    internal fun unavailable(snapshot:LearningSnapshot):Set<java.util.UUID> = snapshot.entries.filter{ row -> sourceOf(row.content)?.let{ s -> books.none{it.name==s.edition.documentId} }==true }.map{it.id}.toSet()
+    internal fun <T> work(block:()->T, done:(T)->Unit) {
+        if(busy) return; busy=true
+        worker.execute {
+            val result=runCatching(block)
+            runOnUiThread { busy=false; if(!isFinishing&&!isDestroyed) result.onSuccess(done).onFailure { message("Operation could not be completed. Saved data retained."); if(!loaded) { shell("Study unavailable",true);action("Retry") { refresh() } } } }
+        }
+    }
+    internal fun refresh() {
+        if (busy) return
+        loaded = false
+        work({
+        var snapshot=store.read()
+        if (snapshot.activeExam()!=null) { store.exam { workspace(learning.moment()) }; snapshot=store.read() }
+        val rows=Books.list(this).filter{it.extension in setOf("pdf","epub")}
+        Triple(snapshot,rows,Books.recents(this).firstOrNull{r->!File(r.path).name.startsWith("notebook-")}?.let{File(it.path).name})
+    }) { (snapshot,rows,last) -> data=snapshot;files=rows;recent=last;loaded=true;learning.sync();render() }
+    }
+    private fun openPicker(request:Int) {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,if(request==PICK_BOOK) arrayOf("application/pdf","application/epub+zip","application/octet-stream") else arrayOf("application/json","text/plain","application/octet-stream"));addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        try{startActivityForResult(intent,request)}catch(_:android.content.ActivityNotFoundException){message("No file picker available")}
+    }
+    internal var importDeck:java.util.UUID?=null
+    internal fun importCards(deck:java.util.UUID){importDeck=deck;openPicker(PICK_CARDS)}
+    internal fun importQuestions(){openPicker(PICK_QUESTIONS)}
+    @Deprecated("Activity result callback retained for API 27 platform-only shell")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data);if(resultCode!=RESULT_OK)return;val uri=data?.data?:return
+        when(requestCode){
+            PICK_BOOK -> work({ val file=Books.importFrom(this,uri)?:error("Import failed");file }) { file->open(file) }
+            PICK_CARDS -> { val deck=importDeck?:return;work({ val cards=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::cards);store.learning{cards.forEach{card(deck,it,now)}} }) { refresh() } }
+            PICK_QUESTIONS -> work({val questions=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::questions);store.learning{questions.forEach{question(it)}}}) {refresh()}
+        }
+    }
+    private fun nameNotebook(source:File?) {
+        fields(if(source==null) "New notebook" else "Linked notebook",listOf("Notebook title" to "","Pages (1–100)" to "20")) { values ->
+            val name=values[0].trim().take(100);val count=values[1].toIntOrNull()
+            if(name.isBlank()||count==null||count !in 1..100){message("Enter a title and 1–100 pages");return@fields}
+            work({val file=StudyFiles.createNotebook(Books.dir(this),count);check(titles.edit().putString(file.name,name).commit());if(source!=null)check(links.edit().putString(file.name,source.name).commit());file}) {open(it)}
+        }
+    }
+    private fun open(file:File) {
+        if(!file.isFile||file.canonicalFile.parentFile!=Books.dir(this).canonicalFile){message("Document unavailable");return}
+        startActivity(Intent(this,ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_PATH,file.absolutePath).putExtra(ReaderActivity.EXTRA_BOOK_ID,file.name))
+    }
+    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;val worker=Executors.newSingleThreadExecutor()}
 }

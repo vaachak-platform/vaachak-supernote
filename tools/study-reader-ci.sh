@@ -34,7 +34,8 @@ grep -q 'AArch64' build/study-evidence/reader-elf.txt
 grep -q 'Java_dev_jraghavan_inkread_NativeBridge_nativeHello' build/study-evidence/reader-elf.txt
 # Preserve upstream build stack and locked native source. Debug candidate only.
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain --no-configuration-cache
+python3 study-tests/verify-learning-results.py app/build/test-results/testDebugUnitTest | tee build/study-evidence/learning-tests.txt
 APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
 python3 "$ROOT/tools/verify-study-reader.py" "$APK"
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md .github/workflows/study-reader.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md .github/workflows/study-reader.yml
