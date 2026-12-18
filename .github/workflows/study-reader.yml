@@ -32,6 +32,8 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --install 'ndk;27.2.12479018' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Build and qualify reader
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash tools/study-reader-ci.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
