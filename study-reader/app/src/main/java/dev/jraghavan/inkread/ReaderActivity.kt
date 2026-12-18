@@ -445,10 +445,13 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /** Shell-side state: which book to reopen on launch (RR27); the page itself lives in the core. */
-    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private val prefs by lazy { StudyWorkspace.prefs(this, PREFS) }
 
+    private var workspaceReader = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        workspaceReader = WorkspaceAccess.enterReader()
+        if (!workspaceReader) { Toast.makeText(this, "Workspace or reader busy. Retry after it closes.", Toast.LENGTH_LONG).show(); finish(); return }
         // Apply the saved menu-size preference before any chrome is built (#133), so the bottom bar
         // and sheets lay out at the user's scale from the first frame.
         Ink.uiScale = displayPrefs.uiScale
@@ -656,6 +659,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     // while the pen is near the glass is rejected for navigation even if the firmware consumes the
     // pen's touch stream.
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!workspaceReader) return super.dispatchGenericMotionEvent(event)
         val tool = event.getToolType(0)
         if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
             lastStylusMs = SystemClock.uptimeMillis()
@@ -669,6 +673,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!workspaceReader) return
         // Re-apply the firmware-ink state for the active tool on every focus gain — the firmware
         // releases pen ownership when another window (e.g. the picker) takes focus (RR19). PEN
         // re-claims ink; a non-pen tool keeps it released so the stylus still selects/erases.
@@ -677,6 +682,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        if (!workspaceReader) return
         if (!closingStudy) stylus.resumeCapture()
         // Re-apply ink state as soon as we're foreground. Belt-and-suspenders with
         // onWindowFocusChanged: the Supernote's window-focus events are flaky (the window can go
@@ -693,6 +699,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         super.onPause()
+        if (!workspaceReader) return
         // Record the finished reading session (time read + pages advanced) before tearing down.
         if (docHandle != 0L && sessionStartMs > 0L && currentBookId.isNotEmpty()) {
             val minutes = ((SystemClock.elapsedRealtime() - sessionStartMs) / 60_000L).toInt()
@@ -727,6 +734,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (!workspaceReader) return
         val code = if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) 1 else 0
         engine.execute {
             if (docHandle != 0L) {
@@ -798,6 +806,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     @Deprecated("startActivityForResult is fine for this single-Activity shell (no AndroidX).")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (!workspaceReader) return
         if (requestCode == REQ_OPEN_FONT) {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) {
@@ -825,6 +834,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     @Deprecated("Platform back callback retained for API 27")
     override fun onBackPressed() {
+        if (!workspaceReader) { finish(); return }
         if (closingStudy) return
         closingStudy = true
         pendingPageDelta = 0
@@ -844,12 +854,14 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        if (!workspaceReader) { engine.shutdown(); super.onDestroy(); return }
         autoTurn.stop() // #97: drop any pending hands-free turn before the reader goes away
         stopIssueWatch() // release the daily-issue file watcher
         mainHandler.removeCallbacks(restyleRecovery) // openBook can re-arm it after onPause; drop it now
         engine.execute {
             closeDocument(force = true)
             dict.close()
+            WorkspaceAccess.leaveReader()
         }
         engine.shutdown() // lets the queued close run, then stops the worker
         super.onDestroy()
@@ -968,6 +980,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun openBook(path: String, bookId: String) {
+        if (!runCatching { File(path).canonicalFile.parentFile == Books.dir(this).canonicalFile && File(path).name == bookId }.getOrDefault(false)) {
+            leaveWithMessage("Publication is outside the active workspace", finish = true); return
+        }
         studyGeneration++
         // System fallback faces (CJK etc.) must be in the core's chain before the document builds
         // its reflow view — fonts registered later only affect documents opened after them.
@@ -982,7 +997,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         displayPrefs.migrateFontIdToName(faces)
         val capsBytes = WireCodec.encodeCapabilities(adapter.capabilities())
         NativeBridge.nativeInit(capsBytes)
-        val dbPath = File(filesDir, "reader.db").absolutePath
+        val dbPath = File(StudyWorkspace.root(this), "reader.db").absolutePath
         // A daily issue opens in its layout style's column count (ADR-INKREAD-0018 D3): the reader core
         // reads the style stamped into the issue and fixes the columns (and the band) from it, so the
         // value passed here is ignored for a daily and simply carries the reader's own pref for every
@@ -1024,7 +1039,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 return
             }
             // Bookmarks remain a Kotlin sidecar (RR16), keyed by the book id.
-            bookmarks = Bookmarks(File(filesDir, "bookmarks/${bookId.hashCode()}.json")).also { it.load() }
+            bookmarks = Bookmarks(File(StudyWorkspace.root(this), "bookmarks/${bookId.hashCode()}.json")).also { it.load() }
             currentBookId = bookId
             // Track a daily issue so the reader reopens it when a layout-style change rebuilds it
             // (ADR-INKREAD-0018 D3). The style is read from the FILE's stamp, not the pref: the user
@@ -2097,7 +2112,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         } else if (id.endsWith(".epub")) {
             NativeBridge.nativeStudyPagePin(handle).takeIf { it.isNotEmpty() && it.length <= 8000 }?.let { "pin:$it" }
         } else null
-        val editor = getSharedPreferences("study_source_positions", MODE_PRIVATE).edit()
+        val editor = StudyWorkspace.prefs(this, "study_source_positions").edit()
         if (value != null) editor.putString(id, value) else editor.remove(id)
         editor.apply()
     }

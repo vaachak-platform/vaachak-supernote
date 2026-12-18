@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import dev.jraghavan.inkread.WorkspaceArchive;
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.file.*;
@@ -15,7 +16,7 @@ public final class StudyRecoveryArchiveTest {
     static void rejectedManifest(String... names) throws Exception {
         ByteArrayOutputStream b = new ByteArrayOutputStream(); DataOutputStream d = new DataOutputStream(b);
         d.writeInt(names.length); for (String name : names) { d.writeUTF(name); d.writeLong(0); d.write(new byte[32]); }
-        Method parse = StudyRecoveryArchive.class.getDeclaredMethod("parse", byte[].class); parse.setAccessible(true);
+        Method parse = WorkspaceArchive.class.getDeclaredMethod("parse", byte[].class); parse.setAccessible(true);
         try { parse.invoke(null, b.toByteArray()); } catch (InvocationTargetException e) { if (e.getCause() instanceof IOException) return; throw e; }
         throw new AssertionError("Unsafe manifest accepted");
     }
@@ -30,27 +31,27 @@ public final class StudyRecoveryArchiveTest {
             Files.createDirectories(source.resolve("shared_prefs")); Files.writeString(source.resolve("shared_prefs/study_titles.xml"), "<map />");
             Files.createFile(source.resolve("files/recents.json"));
             Path archive = root.resolve("archive.vwa"), dest = root.resolve("restored");
-            StudyRecoveryArchive.pack(source, archive, pass); StudyRecoveryArchive.unpack(archive, dest, pass);
+            WorkspaceArchive.pack(source, archive, pass); WorkspaceArchive.unpack(archive, dest, pass);
             require(Arrays.equals(bytes, Files.readAllBytes(dest.resolve("files/books/book.pdf"))));
             require(Arrays.equals(bytes, Files.readAllBytes(book)));
             require(Files.size(dest.resolve("files/recents.json")) == 0 && Files.readString(dest.resolve("shared_prefs/study_titles.xml")).equals("<map />"));
             System.out.println("PASS: authenticated multichunk round-trip, zero-length entry and original preservation");
-            rejects(() -> StudyRecoveryArchive.unpack(archive, root.resolve("wrong"), wrong)); require(!Files.exists(root.resolve("wrong")));
-            rejects(() -> StudyRecoveryArchive.unpack(archive, dest, pass));
-            rejects(() -> StudyRecoveryArchive.pack(source, archive, pass));
+            rejects(() -> WorkspaceArchive.unpack(archive, root.resolve("wrong"), wrong)); require(!Files.exists(root.resolve("wrong")));
+            rejects(() -> WorkspaceArchive.unpack(archive, dest, pass));
+            rejects(() -> WorkspaceArchive.pack(source, archive, pass));
             System.out.println("PASS: wrong passphrase and existing destination refusal");
             byte[] original = Files.readAllBytes(archive); byte[] tampered = original.clone(); tampered[tampered.length / 2] ^= 1;
             Path invalid = root.resolve("invalid.vwa"); Files.write(invalid, tampered);
-            rejects(() -> StudyRecoveryArchive.unpack(invalid, root.resolve("bad"), pass)); require(!Files.exists(root.resolve("bad")));
-            Files.write(invalid, Arrays.copyOf(original, original.length - 1)); rejects(() -> StudyRecoveryArchive.unpack(invalid, root.resolve("truncated"), pass));
-            Files.write(invalid, Arrays.copyOf(original, original.length + 1)); rejects(() -> StudyRecoveryArchive.unpack(invalid, root.resolve("trailing"), pass));
+            rejects(() -> WorkspaceArchive.unpack(invalid, root.resolve("bad"), pass)); require(!Files.exists(root.resolve("bad")));
+            Files.write(invalid, Arrays.copyOf(original, original.length - 1)); rejects(() -> WorkspaceArchive.unpack(invalid, root.resolve("truncated"), pass));
+            Files.write(invalid, Arrays.copyOf(original, original.length + 1)); rejects(() -> WorkspaceArchive.unpack(invalid, root.resolve("trailing"), pass));
             require(!Files.exists(root.resolve("truncated")) && !Files.exists(root.resolve("trailing")));
             try (var files = Files.list(root)) { require(files.noneMatch(p -> p.getFileName().toString().startsWith(".vwa-restore-"))); }
             System.out.println("PASS: tamper, truncation, trailing bytes and failed-stage cleanup");
             Files.write(source.resolve("files/reader.db-wal"), new byte[]{1});
-            rejects(() -> StudyRecoveryArchive.pack(source, root.resolve("wal.vwa"), pass)); Files.delete(source.resolve("files/reader.db-wal"));
+            rejects(() -> WorkspaceArchive.pack(source, root.resolve("wal.vwa"), pass)); Files.delete(source.resolve("files/reader.db-wal"));
             Files.createSymbolicLink(source.resolve("files/books/symlink"), book);
-            rejects(() -> StudyRecoveryArchive.pack(source, root.resolve("symlink.vwa"), pass)); Files.delete(source.resolve("files/books/symlink"));
+            rejects(() -> WorkspaceArchive.pack(source, root.resolve("symlink.vwa"), pass)); Files.delete(source.resolve("files/books/symlink"));
             rejectedManifest("../outside"); rejectedManifest("files/books/../outside"); rejectedManifest("files/books/a", "files/books/A"); rejectedManifest("files/books/a", "files/books/a/b"); rejectedManifest("files/books/a/x", "files/books/A/y");
             System.out.println("PASS: journal, symlink, unsafe path and collision refusal");
             System.out.println("PASS: StudyRecoveryArchive host regression");

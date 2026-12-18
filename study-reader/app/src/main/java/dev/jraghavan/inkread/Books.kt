@@ -19,7 +19,7 @@ import java.io.OutputStream
  */
 object Books {
     /** The books directory (created on demand). */
-    fun dir(context: Context): File = File(context.filesDir, "books").apply { mkdirs() }
+    fun dir(context: Context): File = File(StudyWorkspace.root(context), "books").apply { mkdirs() }
 
     /** Supported document extensions — every format the core can open (PDF, EPUB, CBZ, plain text).
      *  The core dispatches a backend by content first, then extension, so this is the shelf/import
@@ -105,7 +105,7 @@ object Books {
             StudyFiles.admit(dir(context), input)
         }
         if (file != null) {
-            val titles = context.getSharedPreferences("study_titles", Context.MODE_PRIVATE)
+            val titles = StudyWorkspace.prefs(context, "study_titles")
             if (!titles.contains(file.name)) {
                 titles.edit().putString(file.name, raw.substringBeforeLast('.').take(100)).apply()
             }
@@ -254,7 +254,7 @@ object Books {
             runCatching { sidecarDir(file).deleteRecursively() }
             meta(context).edit().remove("$id.title").remove("$id.author")
                 .remove("$id.pages").remove("$id.page").apply()
-            context.getSharedPreferences("progress", Context.MODE_PRIVATE).edit().remove(id).apply()
+            StudyWorkspace.prefs(context, "progress").edit().remove(id).apply()
         }
         // `recents` already skips entries whose file is gone, so it needs no repair here.
         return removed
@@ -276,7 +276,7 @@ object Books {
     // ---- real document metadata (title/author/page position), captured by the reader on open ----
 
     private fun meta(context: Context) =
-        context.getSharedPreferences("bookmeta", Context.MODE_PRIVATE)
+        StudyWorkspace.prefs(context, "bookmeta")
 
     /**
      * Record the real document metadata for book `id` (from the core's `DocumentMetadata` + page
@@ -317,7 +317,7 @@ object Books {
 
     // ---- first-page thumbnails (RR17-FR5) ----
 
-    private fun thumbsDir(context: Context): File = File(context.filesDir, "thumbnails").apply { mkdirs() }
+    private fun thumbsDir(context: Context): File = File(StudyWorkspace.root(context), "thumbnails").apply { mkdirs() }
 
     /** The cached first-page thumbnail PNG for book `id` (may not exist yet). */
     fun thumbFile(context: Context, id: String): File = File(thumbsDir(context), "${id.hashCode()}.png")
@@ -348,7 +348,7 @@ object Books {
         val title: String get() = File(path).nameWithoutExtension
     }
 
-    private fun recentsFile(context: Context): File = File(context.filesDir, "recents.json")
+    private fun recentsFile(context: Context): File = File(StudyWorkspace.root(context), "recents.json")
 
     /** Recently-opened books, most-recent first, skipping any whose file no longer exists. */
     fun recents(context: Context): List<Recent> {
@@ -397,12 +397,12 @@ object Books {
     /** Per-book read progress (0–100), written by the reader on save; shown on the home shelf. */
     fun setProgress(context: Context, id: String, percent: Int) {
         if (id.isEmpty()) return
-        context.getSharedPreferences("progress", Context.MODE_PRIVATE)
+        StudyWorkspace.prefs(context, "progress")
             .edit().putInt(id, percent.coerceIn(0, 100)).apply()
     }
 
     fun progress(context: Context, id: String): Int =
-        context.getSharedPreferences("progress", Context.MODE_PRIVATE).getInt(id, 0)
+        StudyWorkspace.prefs(context, "progress").getInt(id, 0)
 
     private const val THUMB_W = 360
     private const val RECENTS_MAX = 12
