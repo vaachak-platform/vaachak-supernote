@@ -25,7 +25,7 @@ class StudyHomeActivity : Activity() {
     private val settings by lazy { getSharedPreferences("study_ui", MODE_PRIVATE) }
     private val notebookStore by lazy { StudyNotebookStore(Books.dir(this), File(filesDir, "study-notebook-meta")) }
     private var notebookMetadata = emptyMap<String, StudyNotebookStore.Record>()
-    internal val store by lazy { LocalLearningStore(File(filesDir, "study-learning/v1.bin")) }
+    internal val store by lazy { LocalLearningStore(File(filesDir, "study-learning/v1.bin"), AndroidLearningKey) }
     internal val learning by lazy { StudyLearningUi(this) }
     internal var data = LearningSnapshot(emptyList())
         private set
@@ -189,14 +189,32 @@ class StudyHomeActivity : Activity() {
         action("Inspect orphan notebook records") {
             work({ notebookStore.orphanCount() }) { count -> message("Orphan metadata records: $count. Originals retained; no automatic recovery.") }
         }
-        action("Export learning backup") {
-            confirm("Export unencrypted learning data only. Books, annotations, notebooks and vaults are not included. Choose a local destination you trust.") { backupPicker(true) }
+        action("Recover interrupted notebook") {
+            work({ notebookStore.pendingIds().map { it to requireNotNull(notebookStore.read(it)).title } }) { pending ->
+                if (pending.isEmpty()) message("No paired pending notebook found. Older orphan records are retained.")
+                else choose("Choose pending notebook", pending.map { "${it.second} · ${it.first}" }) { index ->
+                    confirm("Publish only the verified pending blank PDF with its existing metadata. No existing notebook or ink is replaced.") {
+                        work({ notebookStore.recoverPending(pending[index].first) }) { message("Pending notebook recovered"); refresh() }
+                    }
+                }
+            }
         }
-        action("Restore learning backup") {
-            confirm("Restore a Study V2 learning backup only if no live snapshot exists or it is byte-identical. Legacy and encrypted vault formats are not supported.") { backupPicker(false) }
+        action("Protect existing learning data") {
+            confirm("Encrypt the current local learning snapshot with this installation's AndroidKeyStore key. Older plaintext copies and other Study files are not erased or encrypted. Keep a portable protected backup before uninstalling.") {
+                work({ store.protectCurrent() }) { changed -> message(if (changed) "Local learning snapshot protected" else "Already protected or no saved learning data") }
+            }
+        }
+        action("Export protected learning backup") {
+            confirm("Export learning data in an encrypted, passphrase-protected backup. Books, notebooks, ink and legacy vaults are not included. Choose a trusted local destination; keep your passphrase separately.") { backupPicker(true) }
+        }
+        action("Restore protected learning backup") {
+            confirm("Restore a protected Study V2 learning backup only into an absent or identical snapshot. Different live data will not be overwritten.") { backupPicker(false) }
+        }
+        action("Import old D05-A learning backup") {
+            confirm("Import only an old unencrypted VBK1 learning backup into protected local storage. Originals are not modified. Raw legacy databases and vaults are not supported.") { backupPicker(false, oldFormat = true) }
         }
         action("Redraw workspace") { render() }
-        label("Offline only · Local study data is not encrypted. No accounts, AI or network access. Reader: InkRead-derived AGPL-3.0-only.",17f)
+        label("Offline only · New learning writes use device-bound encryption. Earlier snapshots stay readable until upgraded. Books, ink, metadata and settings are not encrypted. No app PIN or legacy vault migration. Reader: InkRead-derived AGPL-3.0-only.",17f)
     }
     internal fun choose(heading: String, options: List<String>, select: (Int)->Unit) {
         if(options.isEmpty()) { message("No available items"); return }
@@ -263,15 +281,48 @@ class StudyHomeActivity : Activity() {
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,if(request==PICK_BOOK) arrayOf("application/pdf","application/epub+zip","application/octet-stream") else arrayOf("application/json","text/plain","application/octet-stream"));addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
         try{startActivityForResult(intent,request)}catch(_:android.content.ActivityNotFoundException){message("No file picker available")}
     }
-    private fun backupPicker(export: Boolean) {
+    private fun backupPicker(export: Boolean, oldFormat: Boolean = false) {
         val intent = Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
             putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-            if (export) putExtra(Intent.EXTRA_TITLE, "vaachak-learning.vbk")
+            if (export) putExtra(Intent.EXTRA_TITLE, "vaachak-learning.vbp")
             addFlags(if (export) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        try { startActivityForResult(intent, if (export) EXPORT_BACKUP else RESTORE_BACKUP) }
+        try { startActivityForResult(intent, if (export) EXPORT_BACKUP else if (oldFormat) IMPORT_OLD_BACKUP else RESTORE_BACKUP) }
         catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
+    }
+    private fun backupPassphrase(export: Boolean, uri: android.net.Uri) {
+        val content = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        fun password(hintText: String) = EditText(this).apply {
+            hint = hintText; textSize = 20f; minHeight = dp(60); isSaveEnabled = false
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(128)); content.addView(this)
+        }
+        val first = password("Passphrase (12–128 characters)")
+        val again = if (export) password("Confirm passphrase") else null
+        val dialog = AlertDialog.Builder(this).setTitle(if (export) "Protect backup" else "Unlock backup")
+            .setView(content).setNegativeButton("Cancel", null)
+            .setPositiveButton(if (export) "Export" else "Restore") { _, _ ->
+                val pass = CharArray(first.text.length) { first.text[it] }
+                val confirmation = again?.let { field -> CharArray(field.text.length) { field.text[it] } }
+                val valid = pass.size in 12..128 && (confirmation == null || pass.contentEquals(confirmation))
+                confirmation?.fill('\u0000')
+                if (!valid || busy) { pass.fill('\u0000'); message("Passphrase invalid or workspace busy. Retry the operation.") }
+                else work({
+                    try {
+                        if (export) { requireNotNull(contentResolver.openOutputStream(uri, "w")).use { store.exportProtected(it, pass) }; true }
+                        else requireNotNull(contentResolver.openInputStream(uri)).use { store.restoreProtected(it, pass) }
+                    } finally { pass.fill('\u0000') }
+                }) { result ->
+                    message(if (export) "Protected learning backup exported" else if (result) "Protected learning backup restored" else "Identical learning snapshot already present")
+                    if (!export) refresh()
+                }
+            }.create()
+        dialog.setOnDismissListener { first.text.clear(); again?.text?.clear() }
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        dialog.show()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
     internal var importDeck:java.util.UUID?=null
     internal fun importCards(deck:java.util.UUID){importDeck=deck;openPicker(PICK_CARDS)}
@@ -280,8 +331,9 @@ class StudyHomeActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data);if(resultCode!=RESULT_OK)return;val uri=data?.data?:return
         when(requestCode){
-            EXPORT_BACKUP -> work({ requireNotNull(contentResolver.openOutputStream(uri, "w")).use { store.exportSnapshot(it) } }) { message("Learning backup exported. Keep it private.") }
-            RESTORE_BACKUP -> work({ requireNotNull(contentResolver.openInputStream(uri)).use { store.restoreSnapshot(it) } }) { restored -> message(if (restored) "Learning backup restored" else "Identical learning snapshot already present"); refresh() }
+            EXPORT_BACKUP -> backupPassphrase(true, uri)
+            RESTORE_BACKUP -> backupPassphrase(false, uri)
+            IMPORT_OLD_BACKUP -> work({ requireNotNull(contentResolver.openInputStream(uri)).use { store.restoreSnapshot(it) } }) { restored -> message(if (restored) "Old backup imported into protected storage" else "Identical learning snapshot already present"); refresh() }
             PICK_BOOK -> work({ val file=Books.importFrom(this,uri)?:error("Import failed");file }) { file->open(file) }
             PICK_CARDS -> { val deck=importDeck?:return;work({ val cards=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::cards);store.learning{cards.forEach{card(deck,it,now)}} }) { refresh() } }
             PICK_QUESTIONS -> work({val questions=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::questions);store.learning{questions.forEach{question(it)}}}) {refresh()}
@@ -302,5 +354,5 @@ class StudyHomeActivity : Activity() {
         if(target!=null)launch.putExtra(ReaderActivity.EXTRA_STUDY_EDITION,file.name).putExtra(ReaderActivity.EXTRA_STUDY_SOURCE,target)
         startActivity(launch)
     }
-    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;const val EXPORT_BACKUP=123;const val RESTORE_BACKUP=124;val worker=Executors.newSingleThreadExecutor()}
+    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;const val EXPORT_BACKUP=123;const val RESTORE_BACKUP=124;const val IMPORT_OLD_BACKUP=125;val worker=Executors.newSingleThreadExecutor()}
 }

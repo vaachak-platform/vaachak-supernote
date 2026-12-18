@@ -94,10 +94,16 @@ class StylusInkController(private val host: Host) {
 
     /** Trailing-edge flush of deferred ink (RR20): coalesces the per-stroke fsync into one write a
      *  short while after the pen goes idle. onPause/teardown flush immediately and cancel this. */
+    @Volatile private var lifecyclePaused = false
+
     private val inkFlush = Runnable {
+        if (lifecyclePaused) return@Runnable
         val h = host.docHandle
+        val generation = host.studyGeneration
         if (h != 0L) host.engineExecute {
-            try { NativeBridge.nativeInkSave(h) } catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed") }
+            if (!lifecyclePaused && h == host.docHandle && generation == host.studyGeneration) {
+                try { NativeBridge.nativeInkSave(h) } catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed") }
+            }
         }
     }
 
@@ -220,16 +226,21 @@ class StylusInkController(private val host: Host) {
     /** (Re)arm the trailing-edge ink flush after an edit; resets the timer on each new stroke. */
     fun scheduleInkFlush() {
         handler.removeCallbacks(inkFlush)
-        handler.postDelayed(inkFlush, INK_FLUSH_MS)
+        if (!lifecyclePaused) handler.postDelayed(inkFlush, INK_FLUSH_MS)
     }
 
-    /** onPause: drop the pending word-lookup + deferred flush (the shell flushes explicitly after).
-     *  Mirrors the original onPause, which cancelled exactly these two — an in-flight stroke's
-     *  finalize is deliberately left armed so a stroke at pause time still commits. */
+    fun resumeCapture() { lifecyclePaused = false }
+
+    /** Queue pending pen points before the lifecycle save and invalidate late lookup callbacks.
+     * Eraser commits only on UP; a partial erase is discarded. */
     fun cancelPendingOnPause() {
+        lifecyclePaused = true
         cancelErase()
         handler.removeCallbacks(longPress)
         handler.removeCallbacks(inkFlush)
+        handler.removeCallbacks(strokeFinalize)
+        lpSeq++; lpPending = false
+        if (!lpConsumed) finalizeStroke() else strokeBuf.clear()
     }
 
     // ---- handwriting capture (RR19) ----

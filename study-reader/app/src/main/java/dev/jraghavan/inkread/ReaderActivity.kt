@@ -410,6 +410,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     /** Set (engine thread) once an open failed and the reader is returning to the caller, so a queued
      *  surfaceChanged doesn't go on to resume some other book on the way out. */
     @Volatile private var abandoned = false
+    @Volatile private var closingStudy = false
 
     /** Chrome painted onto the page bitmap: bookmark ribbon, selection box, search highlight. */
     private val overlays = PageOverlays(object : PageOverlays.Host {
@@ -472,6 +473,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         //     touch within PALM_REJECT_MS of a stylus event (touch or hover; see
         //     dispatchGenericMotionEvent).
         surfaceView.setOnTouchListener { _, event ->
+            if (closingStudy) return@setOnTouchListener true
             // #97: any manual touch (finger or pen) ends hands-free auto page-turn. Auto-turn drives
             // the turn path directly and never dispatches touches, so this cannot cancel itself.
             if (event.actionMasked == MotionEvent.ACTION_DOWN) autoTurn.stop()
@@ -675,6 +677,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onResume() {
         super.onResume()
+        if (!closingStudy) stylus.resumeCapture()
         // Re-apply ink state as soon as we're foreground. Belt-and-suspenders with
         // onWindowFocusChanged: the Supernote's window-focus events are flaky (the window can go
         // "Gone" right after launch), so onResume is the reliable foreground signal.
@@ -705,12 +708,12 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         mainHandler.removeCallbacks(restyleRecovery) // re-armed on the next resume if a restyle is still pending
         autoTurn.stop() // #97: never let the hands-free timer fire against a backgrounded reader
         dismissReflowProgress() // don't leak the "Reflowing…" dialog if backgrounded mid-reflow (#55)
-        stylus.cancelPendingOnPause() // drop the pending pen-lookup + deferred flush (explicit save below)
+        stylus.cancelPendingOnPause() // queue captured pen points before the explicit save
         ink.teardown() // release the firmware ink claim + clear the overlay
         // Persist the reading position + flush ink when backgrounded (RR27/RR20) — engine thread.
         engine.execute {
             if (docHandle != 0L) {
-                try { NativeBridge.nativeInkSave(docHandle) } catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed") }
+                if (!flushStudyInk()) reportUnsavedInk()
             }
             savePosition()
         }
@@ -820,12 +823,32 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         engine.execute { importAndOpen(uri) }
     }
 
+    @Deprecated("Platform back callback retained for API 27")
+    override fun onBackPressed() {
+        if (closingStudy) return
+        closingStudy = true
+        pendingPageDelta = 0
+        autoTurn.stop()
+        stylus.cancelPendingOnPause()
+        engine.execute {
+            val saved = flushStudyInk()
+            runOnUiThread {
+                if (saved) finish()
+                else {
+                    closingStudy = false
+                    stylus.resumeCapture()
+                    Toast.makeText(this, "Ink save failed. Free storage and retry Back; keep this reader open.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         autoTurn.stop() // #97: drop any pending hands-free turn before the reader goes away
         stopIssueWatch() // release the daily-issue file watcher
         mainHandler.removeCallbacks(restyleRecovery) // openBook can re-arm it after onPause; drop it now
         engine.execute {
-            closeDocument()
+            closeDocument(force = true)
             dict.close()
         }
         engine.shutdown() // lets the queued close run, then stops the worker
@@ -857,8 +880,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (wasOpen && docHandle != 0L) {
             try { NativeBridge.nativeSetViewport(docHandle, width, height, DPI) } catch (e: RuntimeException) {
                 Log.e(TAG, "Viewport update failed")
-                closeDocument()
-                leaveWithMessage("Reopen the document to change its layout", finish = true)
+                if (closeDocument()) leaveWithMessage("Reopen the document to change its layout", finish = true)
+                else reportUnsavedInk()
                 return
             }
         }
@@ -1139,8 +1162,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     /** Swap the open document to (`path`, `id`) on the engine thread: remember, close, open, render. */
     private fun openSwap(path: String, id: String) {
+        if (!closeDocument()) { reportUnsavedInk(); return }
         rememberBook(path, id)
-        closeDocument() // saves + closes the previous book before swapping
         drawLoading()
         openBook(path, id)
         repaintPanel() // the new book's first page has no command stream → refresh
@@ -1609,6 +1632,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private var lastPrefetchedPage = -1
 
     private fun queuePageTurn(delta: Int) {
+        if (closingStudy) return
         if (delta != 0) lastTurnDir = if (delta < 0) -1 else 1
         pendingPageDelta += delta
         flushPageTurns()
@@ -1617,7 +1641,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     /** Apply the accumulated delta as a single jump, unless one is already rendering (then it drains
      *  on completion). Snaps to the document bounds; a no-op at the edges. */
     private fun flushPageTurns() {
-        if (turnInFlight || pendingPageDelta == 0) return
+        if (closingStudy || turnInFlight || pendingPageDelta == 0) return
         val target = ReaderGestures.jumpTarget(currentPage, pendingPageDelta, pageCount)
         pendingPageDelta = 0
         if (target == null) return
@@ -1651,6 +1675,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     /** Jump to an absolute page on the engine thread, then render + refresh (RR11-FR1). */
     private fun postJump(page: Int, onDone: (() -> Unit)? = null) {
+        if (closingStudy) { onDone?.invoke(); return }
         engine.execute {
             // A real page-turn changes the page; a re-render (postJump(currentPage)) does not and
             // must not advance the full-refresh cadence (#99). Read currentPage here, on the engine
@@ -1662,6 +1687,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     NativeBridge.nativeJumpToPage(docHandle, page)
                 } catch (e: RuntimeException) {
                     Log.e(TAG, "Page navigation failed")
+                    runOnUiThread { Toast.makeText(this, "Page change blocked. Check storage and saved annotations.", Toast.LENGTH_LONG).show() }
                     return@execute
                 }
                 ink.clearAll() // wipe the firmware ink overlay so it doesn't bleed onto the new page
@@ -2076,23 +2102,39 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         editor.apply()
     }
 
-    private fun closeDocument() {
-        studyGeneration++
-        bookmarks = null // bookmarks are persisted on toggle; drop the per-book store
-        lasso.reset() // ink is persisted by the core to its sidecar
-        chapters = emptyList() // recomputed on the next open
-
+    private fun flushStudyInk(): Boolean {
         val h = docHandle
-        docHandle = 0L // zero BEFORE the call so a re-entrant close is a no-op (Amendment 2)
-        if (h == 0L) return
+        if (h == 0L) return true
+        return try { NativeBridge.nativeInkSave(h); true }
+        catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed"); false }
+    }
+
+    private fun reportUnsavedInk() {
+        runOnUiThread { Toast.makeText(applicationContext, "Ink save failed. Latest edits may not be durable.", Toast.LENGTH_LONG).show() }
+    }
+
+    /** Voluntary swaps and layout closes must not discard unsaved ink. Android may still force
+     * destruction; it cannot be vetoed, so warn and release the handle rather than leaking it. */
+    private fun closeDocument(force: Boolean = false): Boolean {
+        val h = docHandle
+        if (h == 0L) return true
+        if (!flushStudyInk()) {
+            if (!force) return false
+            reportUnsavedInk()
+        }
+        studyGeneration++
+        bookmarks = null
+        lasso.reset()
+        chapters = emptyList()
+        docHandle = 0L
         try {
-            NativeBridge.nativeInkSave(h) // flush any pending ink before teardown (RR20)
-            NativeBridge.nativeSavePosition(h) // last-chance save before teardown (RR27)
+            NativeBridge.nativeSavePosition(h)
             saveStudySource(h)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Document close save failed")
         }
         NativeBridge.nativeCloseDocument(h)
+        return true
     }
 
     companion object {
