@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require the D03 Gradle unit tests to execute; no skip/zero-test success."""
+"""Require the D04 Gradle unit tests to execute; no skip/zero-test success."""
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -7,12 +7,14 @@ import xml.etree.ElementTree as ET
 EXPECTED = {
     'ExamEngineTest': 10, 'LearningEngineTest': 11, 'LocalLearningStoreTest': 6,
     'TutorCoverageTest': 8, 'TutorCoverageValidationTest': 3, 'TutorEngineTest': 15,
-    'TutorPlanningTest': 9, 'TutorPlanContractTest': 4,
+    'TutorPlanningTest': 9, 'TutorPlanContractTest': 4, 'PracticeDraftTest': 5,
+    'dev.jraghavan.inkread.StudyNotebookStoreTest': 3,
 }
 root = Path(sys.argv[1])
 total = 0
 for name, minimum in EXPECTED.items():
-    path = root / ('TEST-org.vaachak.study.core.vault.' + name + '.xml')
+    qualified = name if '.' in name else 'org.vaachak.study.core.vault.' + name
+    path = root / ('TEST-' + qualified + '.xml')
     report = ET.parse(path).getroot()
     count = int(report.attrib['tests'])
     assert count >= minimum, (name, count, minimum)
@@ -20,4 +22,4 @@ for name, minimum in EXPECTED.items():
     assert len(report.findall('testcase')) == count, name
     total += count
     print(f'PASS: {name}: {count} tests')
-print(f'PASS: {total} D03 learning unit tests executed without failure or skip')
+print(f'PASS: {total} D04 learning and notebook unit tests executed without failure or skip')

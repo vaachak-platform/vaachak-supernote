@@ -1709,3 +1709,53 @@ fn replacing_the_file_behind_a_book_id_invalidates_its_pagination() {
         );
     }
 }
+
+#[test]
+fn study_epub_ink_is_layout_partitioned() {
+    let tmp = TempDir::new();
+    let path = tmp.path.join("book.epub");
+    let env = "a".repeat(64);
+    let caps = DeviceCapabilities::controllable_epd();
+    let viewport = Viewport::new(400, 600, 226);
+    let mut first = ReaderSession::open_epub(SAMPLE_EPUB.to_vec(), caps.clone(), viewport).unwrap();
+    let root = SidecarPaths::for_document(&path);
+    std::fs::create_dir_all(root.annotations_dir()).unwrap();
+    let sentinel = root.annotations_dir().join("legacy-preserve.txt");
+    std::fs::write(&sentinel, b"legacy").unwrap();
+    first.attach_study_ink(&path, &env).unwrap();
+    assert!(!first.set_text_scale(1.5));
+    assert!(!first.study_viewport_allowed(Viewport::new(800, 600, 226)));
+    first.set_render_quality(2);
+    assert_eq!(first.render_quality(), 1);
+    first
+        .ink_begin_stroke(Tool::Pen, InkColor::BLACK, 0.01, 0)
+        .unwrap();
+    first.ink_add_point(0.5, 0.5, 1.0, None, None, 0).unwrap();
+    first.ink_end_stroke().unwrap();
+    assert_eq!(first.ink_strokes().len(), 1);
+    drop(first);
+    let mut same = ReaderSession::open_epub(SAMPLE_EPUB.to_vec(), caps.clone(), viewport).unwrap();
+    same.attach_study_ink(&path, &env).unwrap();
+    assert_eq!(same.ink_strokes().len(), 1);
+    let mut other = ReaderSession::open_epub(SAMPLE_EPUB.to_vec(), caps, viewport).unwrap();
+    assert!(other.set_text_scale(1.5));
+    other.attach_study_ink(&path, &env).unwrap();
+    assert!(other.ink_strokes().is_empty());
+    assert_eq!(std::fs::read(&sentinel).unwrap(), b"legacy");
+}
+
+#[test]
+fn study_source_pin_rejects_foreign_chapter() {
+    let mut s = ReaderSession::open_epub(
+        SAMPLE_EPUB.to_vec(),
+        DeviceCapabilities::controllable_epd(),
+        Viewport::new(400, 600, 226),
+    )
+    .unwrap();
+    let pin = s.study_page_pin();
+    assert!(!pin.is_empty());
+    assert!(s.study_jump_pin(&pin).unwrap());
+    let mut foreign = crate::position::PinPosition::from_json(&pin).unwrap();
+    foreign.chapter_index = i32::MAX;
+    assert!(!s.study_jump_pin(&foreign.to_json()).unwrap());
+}

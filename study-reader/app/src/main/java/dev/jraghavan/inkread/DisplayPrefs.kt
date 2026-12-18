@@ -22,6 +22,10 @@ class DisplayPrefs(private val context: Context) {
 
     // ---- "display" store ----
 
+    var precisionErase: Boolean
+        get() = display.getBoolean("study_precision_erase", false)
+        set(value) = display.edit().putBoolean("study_precision_erase", value).apply()
+
     var contrast: Int
         get() = display.getInt("contrast", 0).coerceIn(0, CONTRAST_MAX)
         set(step) = display.edit().putInt("contrast", step).apply()

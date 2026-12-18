@@ -14,6 +14,8 @@ pub enum InkError {
     NoActiveStroke,
     /// A `.inkbin` blob was malformed or truncated (see [`crate::codec`]).
     BadEncoding(String),
+    /// Bounded sweep work or output exceeded its limit.
+    SweepLimit,
 }
 
 impl fmt::Display for InkError {
@@ -23,6 +25,7 @@ impl fmt::Display for InkError {
             InkError::EmptyStroke => write!(f, "stroke has no points"),
             InkError::NoActiveStroke => write!(f, "no stroke in progress"),
             InkError::BadEncoding(m) => write!(f, "malformed ink data: {m}"),
+            InkError::SweepLimit => write!(f, "ink sweep exceeds bounded work or output"),
         }
     }
 }
@@ -251,6 +254,10 @@ enum Edit {
     },
     /// A clipboard paste appended these (already re-id'd, offset) strokes; undo removes them by id.
     AddMany { strokes: Vec<Stroke> },
+    Sweep {
+        before: Vec<Stroke>,
+        after: Vec<Stroke>,
+    },
 }
 
 /// All ink on one page, with an undo/redo history (RR6-FR3).
@@ -354,6 +361,87 @@ impl InkLayer {
     /// Discard the in-progress stroke without committing (e.g. palm-rejected mid-stroke).
     pub fn cancel_stroke(&mut self) {
         self.pending = None;
+    }
+
+    /// Apply a continuous whole-stroke or precision erase as one undoable edit.
+    /// No mutation occurs until all limits and output identities have been checked.
+    pub fn erase_sweep(&mut self, xy: &[f32], radius: f32, precision: bool) -> InkResult<bool> {
+        const MAX_POINTS: usize = 80_000;
+        const MAX_PAIRS: usize = 500_000;
+        if xy.len() < 2 || xy.len() > 4096 || !xy.len().is_multiple_of(2) {
+            return Err(InkError::SweepLimit);
+        }
+        if !radius.is_finite() || !(0.0..=1.0).contains(&radius) || radius == 0.0 {
+            return Err(InkError::NonFinite("erase radius"));
+        }
+        if xy
+            .iter()
+            .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
+        {
+            return Err(InkError::NonFinite("erase path"));
+        }
+        let count: usize = self.strokes.iter().map(|s| s.points.len()).sum();
+        if count > MAX_POINTS || count.saturating_mul(xy.len() / 2) > MAX_PAIRS {
+            return Err(InkError::SweepLimit);
+        }
+        let path: Vec<_> = xy
+            .chunks_exact(2)
+            .map(|p| (f64::from(p[0]), f64::from(p[1])))
+            .collect();
+        let mut after = Vec::new();
+        let mut next_id = self.next_id;
+        let mut changed = false;
+        let mut output_count = 0usize;
+        for stroke in &self.strokes {
+            let r = f64::from(radius) + f64::from(stroke.width) * 0.5;
+            match crate::sweep::clip(&stroke.points, &path, r) {
+                None => {
+                    output_count += stroke.points.len();
+                    after.push(stroke.clone());
+                }
+                Some(runs) => {
+                    changed = true;
+                    if precision {
+                        for (i, points) in runs.into_iter().enumerate() {
+                            output_count += points.len();
+                            if output_count > MAX_POINTS {
+                                return Err(InkError::SweepLimit);
+                            }
+                            let id = if i == 0 {
+                                stroke.id
+                            } else {
+                                let id = StrokeId(next_id);
+                                next_id = next_id.checked_add(1).ok_or(InkError::SweepLimit)?;
+                                id
+                            };
+                            after.push(Stroke {
+                                id,
+                                tool: stroke.tool,
+                                color: stroke.color,
+                                width: stroke.width,
+                                points,
+                                created_at_ms: stroke.created_at_ms,
+                            });
+                        }
+                    }
+                }
+            }
+            if output_count > MAX_POINTS {
+                return Err(InkError::SweepLimit);
+            }
+        }
+        if changed {
+            let before = std::mem::replace(&mut self.strokes, after.clone());
+            self.next_id = next_id;
+            self.undo.push(Edit::Sweep { before, after });
+            // Bound new full-page sweep history on the 2 GiB device.
+            if self.undo.len() > 8 {
+                let excess = self.undo.len() - 8;
+                self.undo.drain(..excess);
+            }
+            self.redo.clear();
+        }
+        Ok(changed)
     }
 
     /// The ids of committed strokes within `radius` of `(x, y)` (normalized), nearest segment
@@ -545,6 +633,7 @@ impl InkLayer {
             return false;
         };
         match &edit {
+            Edit::Sweep { before, .. } => self.strokes.clone_from(before),
             Edit::Add(stroke) => {
                 self.strokes.retain(|s| s.id != stroke.id);
             }
@@ -583,6 +672,7 @@ impl InkLayer {
             return false;
         };
         match &edit {
+            Edit::Sweep { after, .. } => self.strokes.clone_from(after),
             Edit::Add(stroke) => {
                 self.strokes.push(stroke.clone());
             }
@@ -686,6 +776,59 @@ mod tests {
             layer.push_point(pt(x, y)).unwrap();
         }
         layer.finish_stroke().unwrap()
+    }
+
+    #[test]
+    fn study_precision_sweep_splits_and_undoes_as_one_edit() {
+        let mut layer = InkLayer::new();
+        drawn(&mut layer, &[(0.1, 0.5), (0.9, 0.5)]);
+        let before = layer.strokes().to_vec();
+        assert!(layer
+            .erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.05, true)
+            .unwrap());
+        assert_eq!(layer.strokes().len(), 2);
+        assert!(layer.strokes()[0].points.last().unwrap().x < 0.45);
+        assert!(layer.strokes()[1].points[0].x > 0.55);
+        assert_ne!(layer.strokes()[0].id, layer.strokes()[1].id);
+        let after = layer.strokes().to_vec();
+        assert!(layer.undo());
+        assert_eq!(layer.strokes(), before);
+        assert!(layer.redo());
+        assert_eq!(layer.strokes(), after);
+    }
+
+    #[test]
+    fn study_whole_sweep_crosses_between_samples() {
+        let mut layer = InkLayer::new();
+        drawn(&mut layer, &[(0.1, 0.5), (0.9, 0.5)]);
+        drawn(&mut layer, &[(0.1, 0.9), (0.9, 0.9)]);
+        assert!(layer
+            .erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.02, false)
+            .unwrap());
+        assert_eq!(layer.strokes().len(), 1);
+        assert!(layer.undo());
+        assert_eq!(layer.strokes().len(), 2);
+    }
+
+    #[test]
+    fn study_sweep_invalid_or_miss_preserves_model() {
+        let mut layer = InkLayer::new();
+        drawn(&mut layer, &[(0.1, 0.5), (0.9, 0.5)]);
+        let before = layer.clone();
+        assert!(layer.erase_sweep(&[f32::NAN, 0.2], 0.05, true).is_err());
+        assert!(layer.erase_sweep(&[0.1], 0.05, true).is_err());
+        assert!(!layer.erase_sweep(&[0.1, 0.1], 0.05, true).unwrap());
+        assert_eq!(layer, before);
+    }
+
+    #[test]
+    fn study_precision_sweep_removes_dot_and_preserves_miss() {
+        let mut layer = InkLayer::new();
+        drawn(&mut layer, &[(0.5, 0.5)]);
+        drawn(&mut layer, &[(0.8, 0.8)]);
+        assert!(layer.erase_sweep(&[0.5, 0.5], 0.02, true).unwrap());
+        assert_eq!(layer.strokes().len(), 1);
+        assert_eq!(layer.strokes()[0].points[0].x, 0.8);
     }
 
     #[test]

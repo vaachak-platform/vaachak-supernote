@@ -5,8 +5,43 @@
 //! handwriting is the one failure this module exists to prevent.
 
 use super::*;
+use crate::persistence::ink_store::FsInkStore;
+use crate::persistence::sidecar::SidecarPaths;
 
 impl ReaderSession {
+    /// Bind Study ink to the fixed PDF or the EPUB layout used to create it. Legacy EPUB
+    /// annotations at the root are preserved, but never displayed in an unverified layout.
+    pub fn attach_study_ink(
+        &mut self,
+        path: &std::path::Path,
+        environment: &str,
+    ) -> CoreResult<()> {
+        if environment.len() != 64 || !environment.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(CoreError::InvalidArgument(
+                "invalid layout environment".into(),
+            ));
+        }
+        let base = SidecarPaths::for_document(path);
+        let key = self.document.study_layout_key();
+        let paths = match &key {
+            Some(key) => SidecarPaths::from_root(
+                base.root()
+                    .join("study-layout-v1")
+                    .join(key)
+                    .join(environment),
+            ),
+            None => base,
+        };
+        self.attach_ink_store(Arc::new(FsInkStore::new(paths)))?;
+        self.study_ink_bound = true;
+        self.study_layout_locked = key.is_some();
+        Ok(())
+    }
+
+    pub fn study_viewport_allowed(&self, viewport: Viewport) -> bool {
+        !self.study_layout_locked || self.viewport == viewport
+    }
+
     /// Attach an annotation [`InkStore`], **verify/stamp** the sidecar against the document's
     /// identity (RR10-FR6/AC3), then load the current page's ink (RR7-FR7). A corrupt landing page
     /// degrades to empty rather than blocking open — consistent with a page turn.
@@ -161,6 +196,20 @@ impl ReaderSession {
             self.persist_after_edit()?;
         }
         Ok(())
+    }
+
+    /// Apply an atomic swept eraser edit and persist using the existing autosave policy.
+    pub fn study_erase_sweep(
+        &mut self,
+        xy: &[f32],
+        radius: f32,
+        precision: bool,
+    ) -> CoreResult<bool> {
+        let changed = self.layer.erase_sweep(xy, radius, precision)?;
+        if changed {
+            self.persist_after_edit()?;
+        }
+        Ok(changed)
     }
 
     /// Undo the last ink edit on the current page, autosaving if anything changed (RR6-FR3).

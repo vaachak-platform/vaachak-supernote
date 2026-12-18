@@ -53,3 +53,7 @@ jobs:
         with:
           name: mobsfscan-results
           path: mobsfscan-results.sarif
+
+      - name: Verify actual MobSF findings against reviewed D03 inventory
+        if: always()
+        run: python3 tools/verify-study-mobsf.py mobsfscan-results.sarif

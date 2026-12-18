@@ -83,8 +83,8 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOpenDocumen
 
 /// Hard ceiling on a document file opened over the JNI boundary (RR21-FR3 / RR22). A multi-GB or
 /// decompression-bomb file would OOM the process if read whole; we stat first and reject before the
-/// read. 2 GiB is far above any real PDF/EPUB while still bounding the allocation.
-const MAX_DOCUMENT_BYTES: u64 = 2 << 30;
+/// read. Study aligns this ceiling with its 128 MiB immutable import boundary.
+const MAX_DOCUMENT_BYTES: u64 = 128 << 20;
 
 /// Read a document file for open, defensively (RR21-FR3): resolve the path (canonicalize, so `..`
 /// and symlinks can't redirect us), require a **regular file** (reject `/dev/*`, FIFOs, and
@@ -107,7 +107,19 @@ fn read_document_file(path: &str) -> CoreResult<Vec<u8>> {
             meta.len()
         )));
     }
-    std::fs::read(&resolved).map_err(|e| CoreError::InvalidArgument(format!("read {path}: {e}")))
+    use std::io::Read;
+    let file = std::fs::File::open(&resolved)
+        .map_err(|e| CoreError::InvalidArgument(format!("open {path}: {e}")))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| CoreError::InvalidArgument(format!("read {path}: {e}")))?;
+    if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err(CoreError::InvalidArgument(
+            "document exceeds Study limit".into(),
+        ));
+    }
+    Ok(bytes)
 }
 
 // =====================================================================================
@@ -489,6 +501,35 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeJumpToPage<
         let commands = session.jump_to_page(target);
         let bytes = encode_commands(&commands);
         env.byte_array_from_slice(&bytes)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyPagePin<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        env.new_string(session.study_page_pin())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyJumpPin<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    pin: JString<'local>,
+) -> jboolean {
+    env.with_env(|env| -> jni::errors::Result<jboolean> {
+        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        let pin: String = pin.try_to_string(env)?;
+        let changed = session.study_jump_pin(&pin).map_err(|e| throw(env, &e))?;
+        Ok(jboolean::from(changed))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

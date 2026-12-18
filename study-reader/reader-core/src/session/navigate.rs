@@ -65,6 +65,32 @@ impl ReaderSession {
         self.document.toc()
     }
 
+    /// Content anchor at the start of the current rendered EPUB page.
+    pub fn study_page_pin(&self) -> String {
+        self.document
+            .page_pin(self.page)
+            .map(|pin| pin.to_json())
+            .unwrap_or_default()
+    }
+
+    /// Resolve an engine-native anchor against the current pagination; no page-number fallback.
+    pub fn study_jump_pin(&mut self, json: &str) -> CoreResult<bool> {
+        if json.len() > 8192 {
+            return Err(CoreError::InvalidArgument(
+                "source pin exceeds limit".into(),
+            ));
+        }
+        let pin = crate::position::PinPosition::from_json(json)?;
+        let Some(page) = self.document.study_resolve_pin(&pin) else {
+            return Ok(false);
+        };
+        if page >= self.page_count() {
+            return Ok(false);
+        }
+        self.jump_to_page(page);
+        Ok(true)
+    }
+
     /// The clickable links on `page`, normalized to the rendered page (RR11-FR3) — a
     /// pass-through to [`Document::page_links`]. The shell hit-tests a tap against these.
     #[must_use]

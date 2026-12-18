@@ -19,18 +19,22 @@ internal class LocalLearningStore(private val file: File) {
         save(before, ledger.snapshot.entries); result
     }
     fun <T> exam(action: ExamLedger.() -> T): T = synchronized(lock) {
-        val before = load(); require(activeTutor(LearningSnapshot(before)) == null)
+        val before = load(); require(activeTutor(LearningSnapshot(before)) == null && LearningSnapshot(before).pendingPractice().isEmpty())
         val ledger = ExamLedger(before); val result = ledger.action()
         save(before, ledger.snapshot.entries); result
     }
     fun <T> tutor(action: TutorLedger.() -> T): T = synchronized(lock) {
-        val before = load(); require(LearningSnapshot(before).activeExam() == null)
+        val before = load(); require(LearningSnapshot(before).activeExam() == null && LearningSnapshot(before).pendingPractice().isEmpty())
         val ledger = TutorLedger(before); val result = ledger.action()
+        save(before, ledger.snapshot.entries); result
+    }
+    fun <T> practice(action: PracticeLedger.() -> T): T = synchronized(lock) {
+        val before = load(); val ledger = PracticeLedger(before); val result = ledger.action()
         save(before, ledger.snapshot.entries); result
     }
     private fun requireIdle(entries: List<LearningEntry>) {
         val snapshot = LearningSnapshot(entries)
-        require(snapshot.activeExam() == null && activeTutor(snapshot) == null)
+        require(snapshot.activeExam() == null && activeTutor(snapshot) == null && snapshot.pendingPractice().isEmpty())
     }
     private fun load(): List<LearningEntry> {
         if (!file.exists()) return emptyList()
@@ -69,7 +73,10 @@ internal class LocalLearningStore(private val file: File) {
                 val active = LearningSnapshot(after).activeExam()
                 val reserve = if (active == null) 0L else after.mapNotNull { it.content as? ExamItem }
                     .filter { it.exam == active.id }.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 }
-                require(total + reserve <= LearningLimits.MAX_TOTAL_BYTES)
+                val pending = LearningSnapshot(after).pendingPractice().map { it.content as PendingPracticeItem }
+                val practiceReserve = pending.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 } +
+                    (if (pending.firstOrNull()?.independent == true) 128L else 0L)
+                require(total + reserve + practiceReserve <= LearningLimits.MAX_TOTAL_BYTES)
                 out.flush(); raw.fd.sync()
             }
             Files.move(temporary, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -78,7 +85,7 @@ internal class LocalLearningStore(private val file: File) {
     private fun validate(entries: List<LearningEntry>) {
         require(entries.size <= LearningLimits.MAX_RECORDS && entries.map { it.id }.distinct().size == entries.size)
         val snapshot = LearningSnapshot(entries)
-        validateExams(snapshot); validateTutor(snapshot)
+        validateExams(snapshot); validateTutor(snapshot); validatePractice(snapshot)
         val decks = snapshot.decks.map { it.id }.toSet()
         require(snapshot.cards.all { (it.content as LearningCard).deck in decks })
         snapshot.attempts.values.forEach { group ->

@@ -30,6 +30,9 @@ class StylusInkController(private val host: Host) {
         val docHandle: Long
 
         val currentPage: Int
+        val studyGeneration: Long
+        val precisionErase: Boolean
+        fun eraseRejected()
 
         val viewW: Int
 
@@ -85,8 +88,9 @@ class StylusInkController(private val host: Host) {
     /** In-progress eraser path as interleaved view-px x,y; UI-thread only. */
     private val eraseBuf = ArrayList<Float>()
 
-    /** Net for a swallowed stylus UP during erasing (mirrors [strokeFinalize]). */
-    private val eraseFinalize = Runnable { finalizeErase() }
+    private class EraseTarget(val handle: Long, val generation: Long, val page: Int,
+        val width: Int, val height: Int, val zoom: Float, val precision: Boolean, val radius: Float)
+    private var eraseTarget: EraseTarget? = null
 
     /** Trailing-edge flush of deferred ink (RR20): coalesces the per-stroke fsync into one write a
      *  short while after the pen goes idle. onPause/teardown flush immediately and cancel this. */
@@ -223,6 +227,7 @@ class StylusInkController(private val host: Host) {
      *  Mirrors the original onPause, which cancelled exactly these two — an in-flight stroke's
      *  finalize is deliberately left armed so a stroke at pause time still commits. */
     fun cancelPendingOnPause() {
+        cancelErase()
         handler.removeCallbacks(longPress)
         handler.removeCallbacks(inkFlush)
     }
@@ -347,65 +352,66 @@ class StylusInkController(private val host: Host) {
 
     // ---- eraser (RR19) ----
 
-    /** Accumulate the eraser path; finalize on UP (or a debounced pause if UP is swallowed). */
+    /** Only an explicit UP commits. Cancellation or an oversize path leaves ink unchanged. */
     fun captureErase(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                eraseBuf.clear()
-                eraseBuf.add(e.x); eraseBuf.add(e.y)
-                armEraseTimeout()
+                cancelErase()
+                if (host.docHandle == 0L || host.viewW <= 0 || host.viewH <= 0) return
+                eraseTarget = EraseTarget(host.docHandle, host.studyGeneration, host.currentPage,
+                    host.viewW, host.viewH, host.zoom, host.precisionErase, host.lenToNorm(ERASE_RADIUS_PX))
+                appendErase(e.x, e.y)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (eraseTarget == null) return
                 for (i in 0 until e.historySize) {
-                    eraseBuf.add(e.getHistoricalX(i)); eraseBuf.add(e.getHistoricalY(i))
+                    if (!appendErase(e.getHistoricalX(i), e.getHistoricalY(i))) return
                 }
-                eraseBuf.add(e.x); eraseBuf.add(e.y)
-                armEraseTimeout()
-                // The Eraser's firmware EMR ink is suppressed (it would deposit a real stroke, #158),
-                // so draw the swept band ourselves — the same live-overlay path the Highlighter uses.
-                host.drawLivePath(eraseBuf, eraseLivePaint)
+                if (appendErase(e.x, e.y)) host.drawLivePath(eraseBuf, eraseLivePaint)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                eraseBuf.add(e.x); eraseBuf.add(e.y)
-                handler.removeCallbacks(eraseFinalize)
-                finalizeErase()
+            MotionEvent.ACTION_UP -> {
+                if (appendErase(e.x, e.y)) finalizeErase()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                cancelErase()
+                host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() }
             }
         }
     }
 
-    private fun armEraseTimeout() {
-        handler.removeCallbacks(eraseFinalize)
-        handler.postDelayed(eraseFinalize, ReaderActivity.STROKE_PAUSE_MS)
+    fun cancelErase() { eraseTarget = null; eraseBuf.clear() }
+
+    private fun appendErase(x: Float, y: Float): Boolean {
+        val target = eraseTarget ?: return false
+        if (eraseBuf.size >= 4096 || target.generation != host.studyGeneration ||
+            target.page != host.currentPage || target.width != host.viewW ||
+            target.height != host.viewH || target.zoom != host.zoom || !x.isFinite() || !y.isFinite()) {
+            cancelErase(); host.eraseRejected()
+            host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() }
+            return false
+        }
+        eraseBuf.add(x); eraseBuf.add(y)
+        return true
     }
 
-    /** Hand the eraser path to the engine thread to remove crossed strokes (UI thread). */
     private fun finalizeErase() {
-        if (eraseBuf.size < 2) { eraseBuf.clear(); return }
-        val pts = eraseBuf.toFloatArray()
-        eraseBuf.clear()
-        host.engineExecute { commitErase(pts) }
-    }
-
-    /** Feed the eraser path to the core (Eraser stroke removes crossed strokes); re-render (engine). */
-    private fun commitErase(viewPts: FloatArray) {
-        val w = host.viewW; val h = host.viewH
-        if (host.docHandle != 0L && w != 0 && h != 0) {
-            val radiusNorm = host.lenToNorm(ERASE_RADIUS_PX)
+        val target = eraseTarget ?: return
+        val points = toNormPoints(eraseBuf.toFloatArray())
+        cancelErase()
+        host.engineExecute {
             try {
-                NativeBridge.nativeInkBeginStroke(host.docHandle, ReaderActivity.CORE_TOOL_ERASER, ReaderActivity.INK_COLOR_BLACK, radiusNorm, System.currentTimeMillis())
-                NativeBridge.nativeInkAddPoints(host.docHandle, toNormPoints(viewPts))
-                NativeBridge.nativeInkEndStroke(host.docHandle)
-                scheduleInkFlush() // deferred autosave: persist on a trailing debounce, not this fsync
+                if (host.studyGeneration != target.generation || host.docHandle != target.handle ||
+                    NativeBridge.nativeCurrentPage(target.handle) != target.page) {
+                    host.eraseRejected()
+                } else if (NativeBridge.nativeStudyEraseSweep(target.handle, points, target.radius, target.precision)) {
+                    scheduleInkFlush()
+                }
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Ink erase failed")
+                host.eraseRejected()
             }
+            host.clearFirmwareInk(); host.repaintPanel()
         }
-        // Always restore the page from the core, on every path (#158). The live band we drew is
-        // transient, and an inverted pen sweeps while the palette is PEN — where the firmware ink is
-        // still claimed — so a bailed-out or failed erase must never leave marks the model doesn't
-        // have. The core is the only source of truth for what is on the page.
-        host.clearFirmwareInk()
-        host.repaintPanel()
     }
 
     companion object {

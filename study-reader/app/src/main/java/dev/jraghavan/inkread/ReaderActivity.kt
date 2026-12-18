@@ -78,7 +78,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private val engine = Executors.newSingleThreadExecutor { r -> Thread(r, "inkread-engine") }
 
     // ---- engine-thread-only state ----
-    private var docHandle: Long = 0L
+    @Volatile private var docHandle: Long = 0L
+    @Volatile private var studyGeneration = 0L
     private var bitmap: Bitmap? = null
     private var renderBuffer: ByteBuffer? = null
     private var viewW = 0
@@ -218,6 +219,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         override val docHandle get() = this@ReaderActivity.docHandle
         override val prefs get() = displayPrefs
         override val reflowOn get() = this@ReaderActivity.reflowOn
+        override val studyLayoutLocked get() = currentDocPath?.endsWith(".epub", ignoreCase = true) == true
         override val isDailyIssue get() = openedIssuePath != null
         override val zoomPercent get() = (zoom * 100).toInt()
         override fun engineExecute(block: () -> Unit) { engine.execute(block) }
@@ -315,6 +317,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
      *  stroke buffers, pen colours, deferred autosave, and stroke baking (SRP). The shell keeps
      *  the firmware-ink object, the transforms, and drawLivePath behind the Host. */
     private val stylus = StylusInkController(object : StylusInkController.Host {
+        override val studyGeneration get() = this@ReaderActivity.studyGeneration
+        override val precisionErase get() = displayPrefs.precisionErase
+        override fun eraseRejected() { runOnUiThread { Toast.makeText(this@ReaderActivity, "Erase not applied: page changed or gesture exceeded limits", Toast.LENGTH_LONG).show() } }
         override val docHandle get() = this@ReaderActivity.docHandle
         override val currentPage get() = this@ReaderActivity.currentPage
         override val viewW get() = this@ReaderActivity.viewW
@@ -665,7 +670,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // Re-apply the firmware-ink state for the active tool on every focus gain — the firmware
         // releases pen ownership when another window (e.g. the picker) takes focus (RR19). PEN
         // re-claims ink; a non-pen tool keeps it released so the stylus still selects/erases.
-        if (hasFocus) applyToolInkState("focus") else ink.teardown()
+        if (hasFocus) applyToolInkState("focus") else { stylus.cancelErase(); ink.teardown() }
     }
 
     override fun onResume() {
@@ -852,6 +857,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (wasOpen && docHandle != 0L) {
             try { NativeBridge.nativeSetViewport(docHandle, width, height, DPI) } catch (e: RuntimeException) {
                 Log.e(TAG, "Viewport update failed")
+                closeDocument()
+                leaveWithMessage("Reopen the document to change its layout", finish = true)
+                return
             }
         }
         repaintPanel() // first page carries no command stream → refresh the panel (RR2-FR4)
@@ -912,7 +920,32 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
      * Open `path` with a SQLite store keyed by `bookId` so the reading position + e-ink settings
      * resume per document (RR12 / RR27). The store lives under app storage.
      */
+    private fun studyLayoutEnvironment(): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        fun add(value: String) { val bytes = value.toByteArray(Charsets.UTF_8); digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array()); digest.update(bytes) }
+        add("study-layout-v1")
+        add(android.os.Build.FINGERPRINT)
+        val fonts = UserFonts.files(this)
+        require(fonts.size <= 32 && fonts.sumOf { it.length() } <= 128L * 1024 * 1024)
+        val buffer = ByteArray(65536)
+        fonts.forEach { file ->
+            add(file.name); add(file.length().toString())
+            file.inputStream().use { input ->
+                var count = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    require(n > 0); count += n; require(count <= 32L * 1024 * 1024)
+                    digest.update(buffer, 0, n)
+                }
+                require(count == file.length())
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
     private fun openBook(path: String, bookId: String) {
+        studyGeneration++
         // System fallback faces (CJK etc.) must be in the core's chain before the document builds
         // its reflow view — fonts registered later only affect documents opened after them.
         FallbackFonts.ensureRegistered()
@@ -949,7 +982,10 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             // Ink now lives in the Rust core, persisted to a `.inkread` sidecar next to the doc
             // (RR6/RR10 / ADR-INKREAD-0010). Attach the store so strokes save + reload.
             try {
-                NativeBridge.nativeAttachInkStore(docHandle, path)
+                NativeBridge.nativeAttachInkStore(docHandle, path, if (path.endsWith(".epub", ignoreCase = true)) studyLayoutEnvironment() else "0".repeat(64))
+                if (path.endsWith(".epub", ignoreCase = true)) runOnUiThread {
+                    Toast.makeText(this, "EPUB ink is layout-specific. Older unbound ink is preserved separately. Change text size from Study Settings and reopen.", Toast.LENGTH_LONG).show()
+                }
                 diag { "DIAG ink store attached for $path" }
                 // Defer the per-stroke fsync: edits mark the page dirty and we flush on a trailing
                 // debounce (scheduleInkFlush) + on pause/teardown, instead of fsyncing the sidecar
@@ -958,6 +994,11 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 NativeBridge.nativeInkSetDeferredAutosave(docHandle, true)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Ink store attachment failed")
+                val failed = docHandle
+                docHandle = 0L
+                NativeBridge.nativeCloseDocument(failed)
+                leaveWithMessage("Cannot attach annotation storage; existing ink retained", finish = true)
+                return
             }
             // Bookmarks remain a Kotlin sidecar (RR16), keyed by the book id.
             bookmarks = Bookmarks(File(filesDir, "bookmarks/${bookId.hashCode()}.json")).also { it.load() }
@@ -998,6 +1039,29 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             try { NativeBridge.nativeSetRenderQuality(docHandle, displayPrefs.renderQuality) } catch (e: RuntimeException) {}
             // (line spacing + alignment were restored above, in the same nativeSetTypography call)
             pageCount = NativeBridge.nativePageCount(docHandle)
+            // Consume the exact source target once, only for the matching immutable edition.
+            val sourceTarget = intent.getStringExtra(EXTRA_STUDY_SOURCE)
+            val sourceId = intent.getStringExtra(EXTRA_STUDY_EDITION)
+            intent.removeExtra(EXTRA_STUDY_SOURCE)
+            intent.removeExtra(EXTRA_STUDY_EDITION)
+            if (sourceTarget != null && sourceId == bookId) {
+                val reached = runCatching {
+                    when {
+                        sourceTarget.startsWith("pdf-page:") && path.endsWith(".pdf") -> {
+                            val target = sourceTarget.substringAfter(':').toInt()
+                            require(target in 0 until pageCount)
+                            NativeBridge.nativeJumpToPage(docHandle, target)
+                            true
+                        }
+                        sourceTarget.startsWith("pin:") && path.endsWith(".epub") ->
+                            NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget.removePrefix("pin:"))
+                        else -> false
+                    }
+                }.getOrDefault(false)
+                if (!reached) runOnUiThread {
+                    Toast.makeText(this, "Source location unavailable; showing saved reading position", Toast.LENGTH_LONG).show()
+                }
+            }
             Books.pushRecent(this, bookId, path)
             Books.setLastOpened(this, bookId) // orders the shelf past the recents cut (#227)
             // Capture the real document metadata so the library shows the actual title/author + page
@@ -1987,6 +2051,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (docHandle == 0L) return
         try {
             NativeBridge.nativeSavePosition(docHandle)
+            saveStudySource(docHandle)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Reading position save failed")
         }
@@ -1998,7 +2063,21 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    private fun saveStudySource(handle: Long) {
+        val id = currentBookId
+        if (!id.matches(Regex("[0-9a-f]{64}\\.(pdf|epub)"))) return
+        val value = if (id.endsWith(".pdf") && !reflowOn) {
+            "pdf-page:${NativeBridge.nativeCurrentPage(handle)}"
+        } else if (id.endsWith(".epub")) {
+            NativeBridge.nativeStudyPagePin(handle).takeIf { it.isNotEmpty() && it.length <= 8000 }?.let { "pin:$it" }
+        } else null
+        val editor = getSharedPreferences("study_source_positions", MODE_PRIVATE).edit()
+        if (value != null) editor.putString(id, value) else editor.remove(id)
+        editor.apply()
+    }
+
     private fun closeDocument() {
+        studyGeneration++
         bookmarks = null // bookmarks are persisted on toggle; drop the per-book store
         lasso.reset() // ink is persisted by the core to its sidecar
         chapters = emptyList() // recomputed on the next open
@@ -2009,6 +2088,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         try {
             NativeBridge.nativeInkSave(h) // flush any pending ink before teardown (RR20)
             NativeBridge.nativeSavePosition(h) // last-chance save before teardown (RR27)
+            saveStudySource(h)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Document close save failed")
         }
@@ -2106,6 +2186,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
         // Launch extras from HomeActivity.
         const val EXTRA_PICK = "inkread.pick" // open the file picker on launch.
+        const val EXTRA_STUDY_SOURCE = "vaachak.study.source"
+        const val EXTRA_STUDY_EDITION = "vaachak.study.edition"
         const val EXTRA_BOOK_PATH = "inkread.book_path" // open this specific stored book…
         const val EXTRA_BOOK_ID = "inkread.book_id" // …with this stable id.
         const val EXTRA_DAILY_ARTICLE = "inkread.daily_article" // open a Daily issue at this article index.

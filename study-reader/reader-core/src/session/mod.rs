@@ -101,6 +101,8 @@ pub struct ReaderSession {
     caches: Caches,
     /// The annotation store for this document's sidecar (RR10); `None` = ink not persisted.
     ink: Option<Arc<dyn InkStore>>,
+    study_ink_bound: bool,
+    study_layout_locked: bool,
     /// The current page's ink layer (RR6). Reloaded on page change; empty without ink.
     layer: InkLayer,
     /// Pinch-zoom factor (1.0 = fit, the render_page baseline) and normalized pan `[0,1]` of the

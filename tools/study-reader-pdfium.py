@@ -7,7 +7,13 @@ ANDROID_SHA='d043f50a7ab42c91b6dfa98a1bcbd64b77cf27532991f331318a357bcf7cb363'
 mode, output=sys.argv[1:]; output=Path(output)
 asset_name={'host':'pdfium-linux-x64.tgz','android':'pdfium-android-arm64.tgz'}[mode]
 url='https://api.github.com/repos/bblanchon/pdfium-binaries/releases/tags/chromium%2F7881'
-with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'VaachakStudyCI'}),timeout=60) as f:
+request=urllib.request.Request(url,headers={'Accept':'application/vnd.github+json','User-Agent':'VaachakStudyCI'})
+token=os.environ.get('GH_TOKEN')
+if os.environ.get('GITHUB_ACTIONS')=='true' and not token:
+    raise RuntimeError('Missing GitHub Actions token for PDFium release metadata')
+if token:
+    request.add_unredirected_header('Authorization','Bearer '+token)
+with urllib.request.urlopen(request,timeout=60) as f:
     release=json.load(f)
 assert release['tag_name']==TAG
 assets=[a for a in release['assets'] if a['name']==asset_name]; assert len(assets)==1

@@ -23,6 +23,8 @@ class StudyHomeActivity : Activity() {
     private val titles by lazy { getSharedPreferences("study_titles", MODE_PRIVATE) }
     private val links by lazy { getSharedPreferences("study_links", MODE_PRIVATE) }
     private val settings by lazy { getSharedPreferences("study_ui", MODE_PRIVATE) }
+    private val notebookStore by lazy { StudyNotebookStore(Books.dir(this), File(filesDir, "study-notebook-meta")) }
+    private var notebookMetadata = emptyMap<String, StudyNotebookStore.Record>()
     internal val store by lazy { LocalLearningStore(File(filesDir, "study-learning/v1.bin")) }
     internal val learning by lazy { StudyLearningUi(this) }
     internal var data = LearningSnapshot(emptyList())
@@ -67,7 +69,7 @@ class StudyHomeActivity : Activity() {
         if (page != "Home") navigate("Home") else super.onBackPressed()
     }
     internal fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
-    internal fun title(file: File): String = titles.getString(file.name, null)
+    internal fun title(file: File): String = notebookMetadata[file.name]?.title ?: titles.getString(file.name, null)
         ?: Books.metaTitle(this, file.name) ?: file.nameWithoutExtension
     internal fun message(value: String) { Toast.makeText(this, value, Toast.LENGTH_LONG).show() }
     internal fun label(value: String, size: Float = 20f, strong: Boolean = false): TextView = TextView(this).apply {
@@ -146,12 +148,17 @@ class StudyHomeActivity : Activity() {
             label(title(file),24f,true)
             action(if (notebooks) "Open notebook" else "Read · ${Books.progress(this,file.name)}%") { open(file) }
             action("Rename") { fields("Rename",listOf("Title" to title(file))) { values ->
-                val value=values[0].trim().take(100); if(value.isBlank()) message("Enter a title") else work({ check(titles.edit().putString(file.name,value).commit()) }) { refresh() }
+                val value=values[0].trim().take(100); if(value.isBlank()) message("Enter a title") else work({
+                    if (notebooks) {
+                        val prior=notebookMetadata[file.name]
+                        notebookStore.write(file.name,StudyNotebookStore.Record(value,prior?.sourceId ?: links.getString(file.name,null),prior?.target))
+                    } else check(titles.edit().putString(file.name,value).commit())
+                }) { refresh() }
             } }
             if (!notebooks) action("New linked notebook") { nameNotebook(file) }
-            else links.getString(file.name,null)?.let { id ->
+            else (notebookMetadata[file.name]?.sourceId ?: links.getString(file.name,null))?.let { id ->
                 val source=books.firstOrNull { it.name==id }
-                if(source==null) label("Linked publication unavailable",17f) else action("Return to ${title(source)}") { open(source) }
+                if(source==null) label("Linked publication unavailable",17f) else action("Return to ${title(source)}") { open(source, notebookMetadata[file.name]?.target) }
             }
         }
         if(offset>0) action("Previous 12") { offset=(offset-12).coerceAtLeast(0); render() }
@@ -169,6 +176,15 @@ class StudyHomeActivity : Activity() {
         action("Full refresh every ${prefs.fullRefreshEvery} pages") {
             choose("Reader refresh cadence",listOf("3 pages","5 pages","10 pages")) { prefs.fullRefreshEvery=listOf(3,5,10)[it]; render() }
         }
+        action(if (prefs.precisionErase) "Eraser: Precision" else "Eraser: Whole stroke") {
+            prefs.precisionErase = !prefs.precisionErase; render()
+        }
+        action("EPUB text size: ${(prefs.textScale * 100).toInt()}%") {
+            choose("EPUB text size (applies on reopen; ink is layout-specific)", DisplayPrefs.TEXT_SCALES.map { "${(it * 100).toInt()}%" }) {
+                prefs.textScale = DisplayPrefs.TEXT_SCALES[it]; render()
+            }
+        }
+        label("EPUB annotations are separate for each layout. Older unbound ink is kept, not automatically relocated.",17f)
         action("Redraw workspace") { render() }
         label("Offline only · Local study data is not encrypted. No accounts, AI or network access. Reader: InkRead-derived AGPL-3.0-only.",17f)
     }
@@ -189,19 +205,30 @@ class StudyHomeActivity : Activity() {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); c.requestFocus();dialog.show()
     }
     internal fun confirm(text:String, done:()->Unit) { AlertDialog.Builder(this).setMessage(text).setNegativeButton("Cancel",null).setPositiveButton("Confirm"){_,_->if(!busy)done()}.show() }
+    private fun savedTarget(file: File): String? = getSharedPreferences("study_source_positions", MODE_PRIVATE).getString(file.name,null)
+    private fun anchor(file: File, target: String?): ReaderSourceAnchor {
+        val edition=ReaderEdition("local",file.name,file.nameWithoutExtension)
+        return if(file.extension=="pdf") ReaderSourceAnchor.Pdf(edition,target?.removePrefix("pdf-page:")?.toInt() ?: 0,target!=null)
+        else ReaderSourceAnchor.Epub(edition,target ?: "document")
+    }
     internal fun selectSource(done:(ReaderSourceAnchor?)->Unit) {
-        val choices=books.toList();choose("Source publication (document-level)",listOf("No source")+choices.map(::title)) { index ->
+        val choices=books.toList();choose("Source publication",listOf("No source")+choices.map(::title)) { index ->
             if(index==0) done(null) else {
-                val file=choices[index-1]; val hash=file.nameWithoutExtension
-                try { val edition=ReaderEdition("local",file.name,hash);done(if(file.extension=="pdf") ReaderSourceAnchor.Pdf(edition,0) else ReaderSourceAnchor.Epub(edition,"document")) }
-                catch (_:IllegalArgumentException) { message("Source edition unavailable") }
+                val file=choices[index-1];val target=savedTarget(file)
+                val options=if(target==null)listOf("Resume publication") else listOf("Resume publication","Exact last saved reading location")
+                choose("Source location",options){i->
+                    runCatching { anchor(file,if(i==1)target else null) }.onSuccess(done).onFailure{message("Source location unavailable")}
+                }
             }
         }
     }
     internal fun sourceButton(source:ReaderSourceAnchor?) { if(source!=null) action("Return to source publication") { openSource(source) } }
     internal fun openSource(source:ReaderSourceAnchor) {
         val file=books.firstOrNull{it.name==source.edition.documentId}
-        if(file==null) message("Source publication unavailable") else open(file)
+        if(file==null) message("Source publication unavailable") else {
+            val target=when(source){is ReaderSourceAnchor.Pdf->if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:")}}
+            open(file,target)
+        }
     }
     internal fun unavailable(snapshot:LearningSnapshot):Set<java.util.UUID> = snapshot.entries.filter{ row -> sourceOf(row.content)?.let{ s -> books.none{it.name==s.edition.documentId} }==true }.map{it.id}.toSet()
     internal fun <T> work(block:()->T, done:(T)->Unit) {
@@ -218,8 +245,9 @@ class StudyHomeActivity : Activity() {
         var snapshot=store.read()
         if (snapshot.activeExam()!=null) { store.exam { workspace(learning.moment()) }; snapshot=store.read() }
         val rows=Books.list(this).filter{it.extension in setOf("pdf","epub")}
-        Triple(snapshot,rows,Books.recents(this).firstOrNull{r->!File(r.path).name.startsWith("notebook-")}?.let{File(it.path).name})
-    }) { (snapshot,rows,last) -> data=snapshot;files=rows;recent=last;loaded=true;learning.sync();render() }
+        val metadata = rows.filter{it.name.startsWith("notebook-")}.mapNotNull { f -> notebookStore.read(f.name)?.let { f.name to it } }.toMap()
+        Triple(snapshot,rows,Books.recents(this).firstOrNull{r->!File(r.path).name.startsWith("notebook-")}?.let{File(it.path).name}) to metadata
+    }) { (state,metadata) -> val (snapshot,rows,last)=state;data=snapshot;files=rows;recent=last;notebookMetadata=metadata;loaded=true;learning.sync();render() }
     }
     private fun openPicker(request:Int) {
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,if(request==PICK_BOOK) arrayOf("application/pdf","application/epub+zip","application/octet-stream") else arrayOf("application/json","text/plain","application/octet-stream"));addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
@@ -241,12 +269,16 @@ class StudyHomeActivity : Activity() {
         fields(if(source==null) "New notebook" else "Linked notebook",listOf("Notebook title" to "","Pages (1–100)" to "20")) { values ->
             val name=values[0].trim().take(100);val count=values[1].toIntOrNull()
             if(name.isBlank()||count==null||count !in 1..100){message("Enter a title and 1–100 pages");return@fields}
-            work({val file=StudyFiles.createNotebook(Books.dir(this),count);check(titles.edit().putString(file.name,name).commit());if(source!=null)check(links.edit().putString(file.name,source.name).commit());file}) {open(it)}
+            val target=source?.let(::savedTarget)
+            val create:(String?)->Unit={selected->work({notebookStore.create(StudyNotebookStore.Record(name,source?.name,selected),count)}) {open(it)}}
+            if(target!=null)choose("Link location",listOf("Resume publication","Exact last saved reading location")){i->create(if(i==1)target else null)} else create(null)
         }
     }
-    private fun open(file:File) {
+    private fun open(file:File, target:String?=null) {
         if(!file.isFile||file.canonicalFile.parentFile!=Books.dir(this).canonicalFile){message("Document unavailable");return}
-        startActivity(Intent(this,ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_PATH,file.absolutePath).putExtra(ReaderActivity.EXTRA_BOOK_ID,file.name))
+        val launch=Intent(this,ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_PATH,file.absolutePath).putExtra(ReaderActivity.EXTRA_BOOK_ID,file.name)
+        if(target!=null)launch.putExtra(ReaderActivity.EXTRA_STUDY_EDITION,file.name).putExtra(ReaderActivity.EXTRA_STUDY_SOURCE,target)
+        startActivity(launch)
     }
     private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;val worker=Executors.newSingleThreadExecutor()}
 }
