@@ -13,6 +13,8 @@ export CARGO_TARGET_DIR="$PWD/target"
 mkdir -p build/study-evidence
 javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyFiles.java study-tests/StudyFilesSmoke.java
 java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesSmoke build/study-evidence/notebook.pdf
+javac --release 21 -d build/study-evidence "$ROOT/tools/StudyRecoveryArchive.java" "$ROOT/tools/StudyRecoveryArchiveTest.java"
+java -cp build/study-evidence StudyRecoveryArchiveTest | tee build/study-evidence/recovery-archive-tests.txt
 python3 "$ROOT/tools/study-reader-pdfium.py" host "$PWD/build/study-evidence/libpdfium.so"
 export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/study-evidence/notebook.pdf"
 export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/study-evidence/libpdfium.so"
@@ -43,4 +45,4 @@ python3 study-tests/verify-learning-results.py app/build/test-results/testDebugU
 APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
 python3 "$ROOT/tools/verify-study-reader.py" "$APK"
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md .github/workflows/study-reader.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml

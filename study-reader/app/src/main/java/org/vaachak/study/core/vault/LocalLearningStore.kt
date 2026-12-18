@@ -8,11 +8,11 @@ import org.vaachak.study.core.StudyDurableFiles
 import java.util.UUID
 import org.vaachak.study.core.ReaderSourceAnchor
 
-/** Plain private local snapshot, deliberately separate from the Android encrypted vault.
- * One process, serialized transactions, no writes from the reader/stylus thread.
- * Atomic same-filesystem replace; on failure the previous snapshot remains readable.
+/** Single-process local learning snapshot. The production caller supplies a device-bound key.
+ * Legacy VS31 snapshots remain readable; first mutation or explicit protection publishes VLS2.
+ * No legacy Room vault import, user-authenticated access, or secure deletion is implied.
  */
-internal class LocalLearningStore(private val file: File) {
+internal class LocalLearningStore(private val file: File, private val key: LearningKey? = null) {
     fun read(): LearningSnapshot = synchronized(lock) { LearningSnapshot(load()) }
     fun <T> learning(action: LearningLedger.() -> T): T = synchronized(lock) {
         val before = load(); requireIdle(before)
@@ -39,11 +39,24 @@ internal class LocalLearningStore(private val file: File) {
     }
     private fun load(): List<LearningEntry> {
         if (!file.exists()) return emptyList()
-        return loadSnapshot(file)
+        val bytes = snapshotBytes()
+        try { return decodeSnapshot(bytes) } finally { bytes.fill(0) }
     }
-    private fun loadSnapshot(source: File): List<LearningEntry> {
-        require(source.isFile && source.length() in 8..LearningLimits.MAX_TOTAL_BYTES)
-        return DataInputStream(BufferedInputStream(FileInputStream(source))).use { input ->
+    private fun snapshotBytes(): ByteArray {
+        require(file.isFile && file.length() in 8..(LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD))
+        val bytes = FileInputStream(file).use { readBounded(it, LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD) }
+        if (!ProtectedSnapshot.isDevice(bytes)) {
+            require(bytes.size.toLong() <= LearningLimits.MAX_TOTAL_BYTES)
+            // A device key is provisioned only when protection starts. If publication was
+            // interrupted, an old plaintext snapshot can still be explicitly protected again.
+            return bytes
+        }
+        val existing = requireNotNull(key?.existing()) { "Protected learning key unavailable" }
+        return ProtectedSnapshot.openDevice(bytes, existing)
+    }
+    private fun decodeSnapshot(bytes: ByteArray): List<LearningEntry> {
+        require(bytes.size.toLong() in 8..LearningLimits.MAX_TOTAL_BYTES)
+        return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             require(input.readInt() == MAGIC)
             val count = input.readInt(); require(count in 0..LearningLimits.MAX_RECORDS)
             var total = 8L
@@ -52,8 +65,8 @@ internal class LocalLearningStore(private val file: File) {
                 val size = input.readInt(); require(size in 1..LearningLimits.MAX_RECORD_BYTES)
                 total += 28L + size
                 require(total <= LearningLimits.MAX_TOTAL_BYTES)
-                val bytes = ByteArray(size); input.readFully(bytes)
-                LearningEntry(id, revision, LearningWire.decode(bytes))
+                val payload = ByteArray(size); input.readFully(payload)
+                try { LearningEntry(id, revision, LearningWire.decode(payload)) } finally { payload.fill(0) }
             }
             require(input.read() == -1); validate(entries); entries
         }
@@ -61,97 +74,131 @@ internal class LocalLearningStore(private val file: File) {
     private fun save(before: List<LearningEntry>, after: List<LearningEntry>) {
         validate(after)
         if (before.map { it.id to it.revision } == after.map { it.id to it.revision }) return
+        val buffer = ByteArrayOutputStream()
+        val out = DataOutputStream(buffer)
+        out.writeInt(MAGIC); out.writeInt(after.size)
+        var total = 8L
+        after.forEach { entry ->
+            val bytes = LearningWire.encode(entry.content)
+            try {
+                total += 28L + bytes.size
+                require(total <= LearningLimits.MAX_TOTAL_BYTES) { "Learning storage capacity reached" }
+                out.writeLong(entry.id.mostSignificantBits); out.writeLong(entry.id.leastSignificantBits)
+                out.writeLong(entry.revision); out.writeInt(bytes.size); out.write(bytes)
+            } finally { bytes.fill(0) }
+        }
+        // Preserve D05-A worst-case answer growth reservations.
+        val active = LearningSnapshot(after).activeExam()
+        val reserve = if (active == null) 0L else after.mapNotNull { it.content as? ExamItem }
+            .filter { it.exam == active.id }.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 }
+        val pending = LearningSnapshot(after).pendingPractice().map { it.content as PendingPracticeItem }
+        val practiceReserve = pending.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 } +
+            (if (pending.firstOrNull()?.independent == true) 128L else 0L)
+        require(total + reserve + practiceReserve <= LearningLimits.MAX_TOTAL_BYTES)
+        out.flush()
+        val bytes = buffer.toByteArray()
+        try { publishSnapshot(bytes, file.exists()) } finally { bytes.fill(0) }
+    }
+    private fun publishSnapshot(bytes: ByteArray, replace: Boolean) {
+        val stored = if (key == null) bytes else {
+            // Existing encrypted data was authenticated by load() or restore comparison before
+            // reaching this write. Never generate a replacement key for an encrypted file.
+            val existing = key.existing()
+            val secret = if (existing != null) existing else {
+                require(!isProtectedFile()) { "Protected learning key unavailable" }
+                key.create()
+            }
+            ProtectedSnapshot.sealDevice(bytes, secret)
+        }
         val parent = requireNotNull(file.absoluteFile.parentFile)
         StudyDurableFiles.ensureDirectory(parent)
-        val temporary = Files.createTempFile(parent.toPath(), ".learning-", ".part")
+        val temp = Files.createTempFile(parent.toPath(), ".learning-", ".part")
         try {
-            FileOutputStream(temporary.toFile()).use { raw ->
-                val out = DataOutputStream(BufferedOutputStream(raw))
-                out.writeInt(MAGIC); out.writeInt(after.size)
-                var total = 8L
-                after.forEach { entry ->
-                    val bytes = LearningWire.encode(entry.content)
-                    total += 28L + bytes.size
-                    require(total <= LearningLimits.MAX_TOTAL_BYTES) { "Learning storage capacity reached" }
-                    out.writeLong(entry.id.mostSignificantBits); out.writeLong(entry.id.leastSignificantBits)
-                    out.writeLong(entry.revision); out.writeInt(bytes.size); out.write(bytes)
-                }
-                // Reserve worst-case answer growth while a timed exam is active.
-                val active = LearningSnapshot(after).activeExam()
-                val reserve = if (active == null) 0L else after.mapNotNull { it.content as? ExamItem }
-                    .filter { it.exam == active.id }.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 }
-                val pending = LearningSnapshot(after).pendingPractice().map { it.content as PendingPracticeItem }
-                val practiceReserve = pending.sumOf { (LearningLimits.MAX_OPTIONS - it.selected.size).toLong() * 4 } +
-                    (if (pending.firstOrNull()?.independent == true) 128L else 0L)
-                require(total + reserve + practiceReserve <= LearningLimits.MAX_TOTAL_BYTES)
-                out.flush(); raw.fd.sync()
-            }
-            StudyDurableFiles.publish(temporary, file.toPath(), replace = true)
-        } finally { Files.deleteIfExists(temporary) }
+            FileOutputStream(temp.toFile()).use { raw -> raw.write(stored); raw.fd.sync() }
+            StudyDurableFiles.publish(temp, file.toPath(), replace)
+        } finally { Files.deleteIfExists(temp) }
     }
-    /** Export only the current unencrypted learning snapshot, not books, ink or legacy vaults. */
-    fun exportSnapshot(destination: OutputStream) = synchronized(lock) {
-        require(file.isFile) { "No learning snapshot to export" }
-        loadSnapshot(file)
-        val size = file.length()
-        require(size in 8..LearningLimits.MAX_TOTAL_BYTES)
-        val digest = MessageDigest.getInstance("SHA-256")
-        val out = DataOutputStream(BufferedOutputStream(destination))
-        out.writeInt(BACKUP_MAGIC); out.writeInt(size.toInt())
-        FileInputStream(file).use { source -> copyExact(source, out, size, digest); require(source.read() == -1) }
-        out.write(digest.digest()); out.flush()
+    private fun isProtectedFile(): Boolean = file.exists() && file.length() >= 4 &&
+        DataInputStream(FileInputStream(file)).use { ProtectedSnapshot.isDevice(ByteArray(4).also(it::readFully)) }
+
+    /** Explicit conversion of current local data only, not the legacy Android Study vault. */
+    fun protectCurrent(): Boolean = synchronized(lock) {
+        requireNotNull(key)
+        if (!file.exists()) return@synchronized false
+        val bytes = snapshotBytes()
+        try {
+            decodeSnapshot(bytes)
+            if (isProtectedFile()) false else { publishSnapshot(bytes, true); true }
+        } finally { bytes.fill(0) }
     }
 
-    /** Validate the entire envelope before publishing. Never merge or replace different live data. */
+    /** Retained for old-format test compatibility only. No app caller can export plaintext. */
+    fun exportSnapshot(destination: OutputStream) = synchronized(lock) {
+        require(key == null) { "Plaintext export disabled" }
+        val bytes = snapshotBytes()
+        try {
+            decodeSnapshot(bytes)
+            val out = DataOutputStream(BufferedOutputStream(destination))
+            out.writeInt(BACKUP_MAGIC); out.writeInt(bytes.size); out.write(bytes)
+            out.write(MessageDigest.getInstance("SHA-256").digest(bytes)); out.flush()
+        } finally { bytes.fill(0) }
+    }
+
+    /** Explicit import of the old unprotected D05-A VBK1 format into the current store. */
     fun restoreSnapshot(source: InputStream): Boolean = synchronized(lock) {
         val input = DataInputStream(BufferedInputStream(source))
         require(input.readInt() == BACKUP_MAGIC) { "Unsupported backup or legacy format" }
         val size = input.readInt().toLong()
         require(size in 8..LearningLimits.MAX_TOTAL_BYTES)
-        val parent = requireNotNull(file.absoluteFile.parentFile)
-        StudyDurableFiles.ensureDirectory(parent)
-        val temp = Files.createTempFile(parent.toPath(), ".restore-", ".part")
+        val bytes = ByteArray(size.toInt())
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileOutputStream(temp.toFile()).use { raw ->
-                copyExact(input, raw, size, digest); raw.fd.sync()
-            }
+            input.readFully(bytes)
             val expected = ByteArray(32); input.readFully(expected)
-            require(MessageDigest.isEqual(expected, digest.digest()) && input.read() == -1) { "Invalid backup checksum or trailing data" }
-            loadSnapshot(temp.toFile())
-            if (file.exists()) {
-                loadSnapshot(file)
-                require(file.length() == size && sameBytes(file, temp.toFile())) { "Existing learning snapshot differs; restore refused" }
-                false
-            } else {
-                StudyDurableFiles.publish(temp, file.toPath(), replace = false)
-                true
-            }
-        } finally { Files.deleteIfExists(temp) }
+            require(MessageDigest.isEqual(expected, MessageDigest.getInstance("SHA-256").digest(bytes)) && input.read() == -1)
+            restoreBytes(bytes)
+        } finally { bytes.fill(0) }
     }
-    private fun copyExact(source: InputStream, out: OutputStream, size: Long, digest: MessageDigest) {
+    fun exportProtected(destination: OutputStream, password: CharArray) = synchronized(lock) {
+        requireNotNull(key)
+        val bytes = snapshotBytes()
+        try {
+            decodeSnapshot(bytes)
+            destination.write(ProtectedSnapshot.sealPortable(bytes, password)); destination.flush()
+        } finally { bytes.fill(0) }
+    }
+    fun restoreProtected(source: InputStream, password: CharArray): Boolean = synchronized(lock) {
+        requireNotNull(key)
+        val encrypted = readBounded(source, LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD)
+        val bytes = ProtectedSnapshot.openPortable(encrypted, password)
+        try { restoreBytes(bytes) } finally { bytes.fill(0) }
+    }
+    private fun restoreBytes(bytes: ByteArray): Boolean {
+        decodeSnapshot(bytes)
+        if (file.exists()) {
+            val current = snapshotBytes()
+            try {
+                decodeSnapshot(current)
+                require(current.contentEquals(bytes)) { "Existing learning snapshot differs; restore refused" }
+            } finally { current.fill(0) }
+            // An identical legacy plaintext snapshot may be explicitly upgraded on restore.
+            if (key != null && !isProtectedFile()) publishSnapshot(bytes, true)
+            return false
+        }
+        publishSnapshot(bytes, false)
+        return true
+    }
+    private fun readBounded(source: InputStream, maximum: Long): ByteArray {
+        val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
-        var left = size
-        while (left > 0) {
-            val count = source.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
-            if (count <= 0) throw EOFException("Truncated learning backup")
-            out.write(buffer, 0, count); digest.update(buffer, 0, count); left -= count
+        var total = 0L
+        while (true) {
+            val count = source.read(buffer)
+            if (count == -1) break
+            require(count > 0)
+            total += count; require(total <= maximum)
+            out.write(buffer, 0, count)
         }
-    }
-    private fun sameBytes(a: File, b: File): Boolean {
-        return DataInputStream(BufferedInputStream(FileInputStream(a))).use { first ->
-            DataInputStream(BufferedInputStream(FileInputStream(b))).use { second ->
-                val x = ByteArray(8192); val y = ByteArray(8192)
-                var left = a.length()
-                while (left > 0) {
-                    val count = minOf(left, x.size.toLong()).toInt()
-                    first.readFully(x, 0, count); second.readFully(y, 0, count)
-                    if (!x.contentEquals(y)) return false
-                    left -= count
-                }
-                first.read() == -1 && second.read() == -1
-            }
-        }
+        return out.toByteArray()
     }
     private fun validate(entries: List<LearningEntry>) {
         require(entries.size <= LearningLimits.MAX_RECORDS && entries.map { it.id }.distinct().size == entries.size)

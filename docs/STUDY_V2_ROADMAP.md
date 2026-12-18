@@ -1,6 +1,6 @@
 # Study for Supernote — V2 roadmap
 
-Status as of 2026-12-17: D00 complete (PR #35); [D01](STUDY_V2_D01.md) CI-qualified (PR #36); [D02-R3](STUDY_V2_D02_R3.md) CI-qualified and merged (PR #37); [D03 learning and shell candidate](STUDY_V2_D03.md) CI-qualified and merged (PR #38); [D04 consolidated candidate](STUDY_V2_D04.md), merged and CI-qualified (PR #39); [D05-A](STUDY_V2_D05_A.md) source candidate, qualification pending. Physical qualification remains open. See [architecture](STUDY_V2_ARCHITECTURE.md).
+Status as of 2026-12-18: D00 complete (PR #35); [D01](STUDY_V2_D01.md) CI-qualified (PR #36); [D02-R3](STUDY_V2_D02_R3.md) CI-qualified and merged (PR #37); [D03 learning and shell candidate](STUDY_V2_D03.md) CI-qualified and merged (PR #38); [D04 consolidated candidate](STUDY_V2_D04.md), merged and CI-qualified (PR #39); [D05-A](STUDY_V2_D05_A.md) merged and CI-qualified (PR #40); [D05-B](STUDY_V2_D05_B.md) partial protected recovery candidate, qualification pending. Physical qualification remains open. See [architecture](STUDY_V2_ARCHITECTURE.md).
 
 ## Retired development path
 
@@ -15,9 +15,9 @@ SN-S01–SN-S02-A7 and B0 are retained as legacy source and evidence. B0 screeni
 | SN-V2-D02 | PDF/EPUB native reading, bounded cache, prefetch, direct annotations, notebooks, note identity and migration | Automated document/ink/persistence/security/compatibility regression | Integration candidate accepted — PR #37; exact anchors, precision eraser, reflow and migration outstanding |
 | SN-V2-D03 | Lightweight application shell, Home, Library, Notes, Practice, Exams, Offline Tutor, Planner, Settings | Automated functional and visual checks; no slow learning operations on reading/ink path | Integration candidate accepted — PR #38; complete UX parity and visual qualification pending |
 | SN-V2-D04 | Consolidated quality, functional completion, migration, performance, license and security qualification | CI green, no lowered gates; report measured vs proposed performance; optional one consolidated physical acceptance session | Merged and automated integration accepted — PR #39; explicit release blockers remain |
-| SN-V2-D05 | Data integrity, recovery and migration | Non-destructive recovery, validated backups, migration compatibility | D05-A partial source candidate; remaining migration and durability gates open |
+| SN-V2-D05 | Data integrity, recovery and migration | Non-destructive recovery, validated backups, migration compatibility | D05-A accepted; D05-B partial source candidate; source-authorized migration, live restore and remaining lifecycle gates open |
 | SN-V2-D06 | Functional and UX completion | Anchors, reflow relocation, accessibility and UX | Pending |
-| SN-V2-D07 | Integrated quality, security and performance | Reader coverage, native audit, corpus and performance | Pending |
+| SN-V2-D07 | Integrated quality, security and performance | Reader coverage, native audit, corpus, performance and pinned Actions runtime maintenance | Pending |
 | SN-V2-D08 | Production and release qualification | Signing, upgrade and physical A5X | Pending |
 | SN-V2-R01 | Signed APK and publication | Correct license/notices/corresponding source, signatures and checksums, release notes, explicit physical qualification status | Pending |
 

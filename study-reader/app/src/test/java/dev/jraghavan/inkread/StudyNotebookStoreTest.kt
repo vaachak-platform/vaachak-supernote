@@ -11,6 +11,31 @@ class StudyNotebookStoreTest {
         try { val books=File(root,"books"); val meta=File(root,"meta"); block(StudyNotebookStore(books,meta),books,meta) }
         finally { root.deleteRecursively() }
     }
+    @Test fun recoversOnlyPairedPendingNotebook() = withStore { store,books,meta ->
+        val id = "notebook-00000000-0000-0000-0000-000000000002.pdf"
+        store.write(id, StudyNotebookStore.Record("Recover",null,null))
+        books.mkdirs(); val pending = File(books, ".$id.pending")
+        val pdf = StudyFiles.notebookPdf(3); pending.writeBytes(pdf)
+        val before = File(meta,"$id.meta").readBytes()
+        assertEquals(listOf(id), store.pendingIds()); assertEquals(1, store.orphanCount())
+        val dest = store.recoverPending(id)
+        assertTrue(dest.readBytes().contentEquals(pdf)); assertFalse(pending.exists())
+        assertTrue(before.contentEquals(File(meta,"$id.meta").readBytes()))
+        assertEquals(0, store.orphanCount())
+        assertThrows(IllegalArgumentException::class.java) { store.recoverPending(id) }
+    }
+    @Test fun refusesMalformedPendingAndExistingInk() = withStore { store,books,_ ->
+        val id = "notebook-00000000-0000-0000-0000-000000000003.pdf"
+        store.write(id, StudyNotebookStore.Record("Recover",null,null))
+        books.mkdirs(); val pending = File(books, ".$id.pending")
+        pending.writeText("%PDF- invalid")
+        assertThrows(IllegalArgumentException::class.java) { store.recoverPending(id) }
+        assertEquals("%PDF- invalid", pending.readText()); assertFalse(File(books,id).exists())
+        val pdf = StudyFiles.notebookPdf(1); pending.writeBytes(pdf)
+        File(books, id.removeSuffix(".pdf")+".inkread").mkdirs()
+        assertThrows(IllegalArgumentException::class.java) { store.recoverPending(id) }
+        assertTrue(pdf.contentEquals(pending.readBytes())); assertFalse(File(books,id).exists())
+    }
     @Test fun orphanInventoryPreservesRecords() = withStore { store,books,meta ->
         val id = "notebook-00000000-0000-0000-0000-000000000001.pdf"
         store.write(id, StudyNotebookStore.Record("Orphan",null,null))
