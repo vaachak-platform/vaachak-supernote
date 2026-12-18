@@ -96,6 +96,8 @@ public final class StudyFiles {
             if (zip.size() > 4096) throw new IOException("Too many EPUB resources");
             Set<String> seen = new HashSet<>();
             long expanded = 0;
+            long actualExpanded = 0;
+            byte[] buffer = new byte[65536];
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
@@ -109,6 +111,25 @@ public final class StudyFiles {
                     throw new IOException("EPUB expansion budget exceeded");
                 }
                 expanded += size;
+                // Central-directory sizes are untrusted. Bound actual decompression, validate
+                // each resource's length and CRC without extracting any path to the filesystem.
+                long actual = 0;
+                CRC32 crc = new CRC32();
+                try (InputStream in = zip.getInputStream(entry)) {
+                    int count;
+                    while ((count = in.read(buffer)) != -1) {
+                        if (count == 0 || actual > size - count ||
+                            actualExpanded > MAX_EXPANDED - count) {
+                            throw new IOException("EPUB actual expansion budget exceeded");
+                        }
+                        actual += count;
+                        actualExpanded += count;
+                        crc.update(buffer, 0, count);
+                    }
+                }
+                if (actual != size || crc.getValue() != entry.getCrc()) {
+                    throw new IOException("EPUB resource length or checksum mismatch");
+                }
             }
             ZipEntry mime = zip.getEntry("mimetype");
             ZipEntry container = zip.getEntry("META-INF/container.xml");

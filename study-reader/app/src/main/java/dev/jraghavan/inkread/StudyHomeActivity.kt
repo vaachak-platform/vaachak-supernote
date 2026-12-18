@@ -303,7 +303,14 @@ class StudyHomeActivity : Activity() {
     }
     internal fun sourceButton(source:ReaderSourceAnchor?) {
         if (source == null) return
-        val label = if (source is ReaderSourceAnchor.Epub && source.locator.startsWith("range:")) "Return to selection start" else "Return to source publication"
+        val label = when (source) {
+            is ReaderSourceAnchor.Pdf -> if (source.exact) "Return to source page" else "Return to source publication"
+            is ReaderSourceAnchor.Epub -> when {
+                source.locator.startsWith("range:") -> "Return to selection start"
+                source.locator.startsWith("pin:") -> "Return to saved source position"
+                else -> "Return to source publication"
+            }
+        }
         action(label) { openSource(source) }
     }
     internal fun openSource(source:ReaderSourceAnchor) {

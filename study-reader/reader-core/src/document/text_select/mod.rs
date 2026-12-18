@@ -17,7 +17,7 @@ mod word;
 // The module's public surface is unchanged by the split: callers still write
 // `text_select::word_at(..)`, not `text_select::word::word_at(..)`.
 pub use search::find_matches;
-pub use span::{anchored_span, text_in_rect, text_line_span};
+pub use span::{anchored_line_span, anchored_span, text_in_rect, text_line_span};
 pub use word::word_at;
 
 /// A normalized rectangle `[0,1]` with a top-left origin. Mirrors `PageLink`'s convention.

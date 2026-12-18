@@ -1149,6 +1149,17 @@ impl Document for EpubBackend {
         Some(EpubBackend::pin_to_page(self, pin))
     }
 
+    fn line_span_pins(
+        &self,
+        page: usize,
+        start: (f32, f32),
+        end: (f32, f32),
+    ) -> Option<(PinPosition, PinPosition)> {
+        let (first, last) = text_select::anchored_line_span(&self.page_chars(page), start, end)?;
+        let chapter = self.chapter_of(page);
+        Some((self.pin_at(chapter, first), self.pin_at(chapter, last)))
+    }
+
     fn selection_pins(&self, page: usize, rect: NormRect) -> Option<(PinPosition, PinPosition)> {
         EpubBackend::selection_pins(self, page, rect)
     }

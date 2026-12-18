@@ -162,6 +162,7 @@ object NativeBridge {
      *  lift; the lift line clipped to the word under ex; inter-line gaps filled. Decode with
      *  [WireCodec.decodeSelection]. */
     external fun nativeTextLineSpan(handle: Long, page: Int, sx: Float, sy: Float, ex: Float, ey: Float): ByteArray
+    external fun nativeLineSpanPins(handle: Long, page: Int, sx: Float, sy: Float, ex: Float, ey: Float): String
 
     /** The reflow-stable [start,end] PinPosition pair a selection rect covers on a reflowable page —
      *  the Digest anchor (#46). Returns a JSON object `{"start":<pin>,"end":<pin>}`, or an EMPTY

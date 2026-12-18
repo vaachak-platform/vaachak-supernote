@@ -103,6 +103,33 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSelectionPi
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 
+/// Source pins for the same reading-order line span as nativeTextLineSpan.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeLineSpanPins<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    page: jint,
+    sx: jfloat,
+    sy: jfloat,
+    ex: jfloat,
+    ey: jfloat,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        let json = usize::try_from(page)
+            .ok()
+            .and_then(|target| session.line_span_pins(target, (sx, sy), (ex, ey)))
+            .and_then(|(start, end)| {
+                serde_json::to_string(&crate::position::PageRange::new(start, end)).ok()
+            })
+            .unwrap_or_default();
+        env.new_string(json)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
 /// Find `query` on `page` (RR2 in-document search). Returns the search wire (decode:
 /// `WireCodec.decodeSearch`): the page's matches as snippet + highlight boxes. The shell calls this
 /// page-by-page so the scan stays memory-bounded.

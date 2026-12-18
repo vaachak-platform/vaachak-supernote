@@ -353,7 +353,7 @@ internal class LassoController(private val host: Host) {
         }
         // A rectangle and a line-span query have different selected glyph sets. Never derive
         // a line-span locator from its bounding rectangle or gap-filled highlight boxes.
-        val range = if (sel.boxes.size == 1 && !sel.isEmpty && valid(captured)) {
+        val range = if (sel.boxes.size == 1 && !sel.isEmpty && valid(captured) && captured.zoom <= 1.001f) {
             runCatching { NativeBridge.nativeSelectionPins(captured.handle, captured.page, x0, y0, x1, y1) }
                 .getOrNull()?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 8180 }
                 ?.let { "range:$it" }
@@ -374,7 +374,12 @@ internal class LassoController(private val host: Host) {
         } catch (e: RuntimeException) {
             Selection("", emptyList())
         }
-        showSelectionResult(sel, emptyMsg, captured)
+        val range = if (!sel.isEmpty && valid(captured) && captured.zoom <= 1.001f) {
+            runCatching { NativeBridge.nativeLineSpanPins(captured.handle, captured.page, sx, sy, ex, ey) }
+                .getOrNull()?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 8180 }
+                ?.let { "range:$it" }
+        } else null
+        showSelectionResult(sel, emptyMsg, captured, range)
     }
 
     /** Render the caught selection's boxes and offer the action sheet — shared by the bbox and
