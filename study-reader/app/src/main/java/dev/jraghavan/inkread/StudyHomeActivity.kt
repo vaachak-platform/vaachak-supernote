@@ -45,6 +45,12 @@ class StudyHomeActivity : Activity() {
         private set
     private var filter = "All"
     private var query = ""
+    private var libraryQuery = ""
+    private var notebookQuery = ""
+    private var sortRecent = false
+    internal var readerExcerpt: StudyExcerpt? = null
+        private set
+    internal fun discardReaderExcerpt() { readerExcerpt = null }
     private var offset = 0
     internal lateinit var body: LinearLayout
         private set
@@ -87,7 +93,10 @@ class StudyHomeActivity : Activity() {
     internal fun label(value: String, size: Float = 20f, strong: Boolean = false): TextView = TextView(this).apply {
         text = value; textSize = size * if (extra) 1.2f else 1f
         setTextColor(Color.BLACK); setLineSpacing(dp(4).toFloat(), 1f)
-        if (strong) setTypeface(null, Typeface.BOLD)
+        if (strong) {
+            setTypeface(null, Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }
         setPadding(0, dp(9), 0, dp(8)); body.addView(this)
     }
     private fun button(value: String, active: Boolean = false, onClick: () -> Unit): Button = Button(this).apply {
@@ -120,7 +129,13 @@ class StudyHomeActivity : Activity() {
         main.addView(ScrollView(this).apply { addView(body, ViewGroup.LayoutParams(-1,-2)) }, LinearLayout.LayoutParams(-1,0,1f))
         root.addView(main, LinearLayout.LayoutParams(0,-1,1f)); setContentView(root); body.requestFocus()
     }
-    internal fun navigate(to: String) { if (busy) return; learning.resetFocus(); page = to; offset = 0; render() }
+    internal fun navigate(to: String) {
+        if (busy) return
+        if (page == "Library") libraryQuery = query else if (page == "Notebooks") notebookQuery = query
+        learning.resetFocus(); page = to; offset = 0
+        query = if (to == "Notebooks") notebookQuery else if (to == "Library") libraryQuery else ""
+        render()
+    }
     private fun render() {
         if (!allowed()) { showLocked(); return }
         if (!loaded) return
@@ -155,9 +170,15 @@ class StudyHomeActivity : Activity() {
         action(if (query.isBlank()) "Search" else "Search: $query") { fields("Search", listOf("Title" to query)) { query = it[0]; offset=0; render() } }
         if (query.isNotBlank()) action("Clear search") { query=""; offset=0; render() }
         if (!notebooks) action("Format: $filter") { choose("Publication format",listOf("All","PDF","EPUB")) { filter=listOf("All","PDF","EPUB")[it]; offset=0; render() } }
-        val rows = (if (notebooks) notes else books).filter { title(it).contains(query,true) && (notebooks || filter=="All" || it.extension.equals(filter,true)) }.sortedBy { title(it).lowercase() }
+        action(if (sortRecent) "Sort: Recently opened" else "Sort: Title") { sortRecent = !sortRecent; offset = 0; render() }
+        val matches = (if (notebooks) notes else books).filter { title(it).contains(query,true) && (notebooks || filter=="All" || it.extension.equals(filter,true)) }
+        val byTitle = compareBy<File> { title(it).lowercase(java.util.Locale.ROOT) }.thenBy { it.name }
+        val rows = if (sortRecent) matches.sortedWith(compareByDescending<File> { Books.lastOpened(this,it.name) }.then(byTitle)) else matches.sortedWith(byTitle)
+        offset = StudyLibraryWindow.offset(offset, rows.size)
         label("${rows.size} ${if(notebooks) "notebooks" else "publications"}",17f)
-        rows.drop(offset).take(12).forEach { file ->
+        if (rows.isEmpty()) label(if (query.isBlank() && (notebooks || filter == "All")) "No items yet." else "No matching items. Change the filter or search.")
+        else label("Showing ${offset + 1}–${minOf(offset + StudyLibraryWindow.SIZE, rows.size)} of ${rows.size}",17f)
+        rows.drop(offset).take(StudyLibraryWindow.SIZE).forEach { file ->
             label(title(file),24f,true)
             action(if (notebooks) "Open notebook" else "Read · ${Books.progress(this,file.name)}%") { open(file) }
             action("Rename") { fields("Rename",listOf("Title" to title(file))) { values ->
@@ -186,8 +207,8 @@ class StudyHomeActivity : Activity() {
         action("Reader controls: ${DisplayPrefs.uiScaleLabel(prefs.uiScale)}") {
             choose("Reader control size",listOf("Large","Extra large","Largest")) { prefs.uiScale=listOf(1.15f,1.3f,1.5f)[it]; render() }
         }
-        action("Full refresh every ${prefs.fullRefreshEvery} pages") {
-            choose("Reader refresh cadence",listOf("3 pages","5 pages","10 pages")) { prefs.fullRefreshEvery=listOf(3,5,10)[it]; render() }
+        action(if (prefs.fullRefreshEvery == 0) "Full refresh: Manual only" else "Full refresh every ${prefs.fullRefreshEvery} pages") {
+            choose("Reader refresh cadence",listOf("Manual only","3 pages","5 pages","10 pages")) { prefs.fullRefreshEvery=listOf(0,3,5,10)[it]; render() }
         }
         action(if (prefs.precisionErase) "Eraser: Precision" else "Eraser: Whole stroke") {
             prefs.precisionErase = !prefs.precisionErase; render()
@@ -273,18 +294,22 @@ class StudyHomeActivity : Activity() {
         val choices=books.toList();choose("Source publication",listOf("No source")+choices.map(::title)) { index ->
             if(index==0) done(null) else {
                 val file=choices[index-1];val target=savedTarget(file)
-                val options=if(target==null)listOf("Resume publication") else listOf("Resume publication","Exact last saved reading location")
+                val options=if(target==null)listOf("Resume publication") else listOf("Resume publication","Last saved page location")
                 choose("Source location",options){i->
                     runCatching { anchor(file,if(i==1)target else null) }.onSuccess(done).onFailure{message("Source location unavailable")}
                 }
             }
         }
     }
-    internal fun sourceButton(source:ReaderSourceAnchor?) { if(source!=null) action("Return to source publication") { openSource(source) } }
+    internal fun sourceButton(source:ReaderSourceAnchor?) {
+        if (source == null) return
+        val label = if (source is ReaderSourceAnchor.Epub && source.locator.startsWith("range:")) "Return to selection start" else "Return to source publication"
+        action(label) { openSource(source) }
+    }
     internal fun openSource(source:ReaderSourceAnchor) {
         val file=books.firstOrNull{it.name==source.edition.documentId}
         if(file==null) message("Source publication unavailable") else {
-            val target=when(source){is ReaderSourceAnchor.Pdf->if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:")}}
+            val target=when(source){is ReaderSourceAnchor.Pdf->if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:") || it.startsWith("range:")}}
             open(file,target)
         }
     }
@@ -303,6 +328,7 @@ class StudyHomeActivity : Activity() {
         if (busy || !allowed()) return
         loaded = false
         val currentRoot = runCatching { StudyWorkspace.root(this) }.getOrElse { shell("Study unavailable", true); action("Retry") { refresh() }; return }
+        if (loadedRoot != null && loadedRoot != currentRoot) readerExcerpt = null
         work({
         var snapshot=store.read()
         if (snapshot.activeExam()!=null) { store.exam { workspace(learning.moment()) }; snapshot=store.read() }
@@ -328,7 +354,7 @@ class StudyHomeActivity : Activity() {
     }
     private fun showLocked() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        loaded = false; loadedRoot = null; data = LearningSnapshot(emptyList()); files = emptyList(); notebookMetadata = emptyMap(); recoveredTitles = emptyMap()
+        readerExcerpt = null; loaded = false; loadedRoot = null; data = LearningSnapshot(emptyList()); files = emptyList(); notebookMetadata = emptyMap(); recoveredTitles = emptyMap()
         learning.resetFocus(); shell("Study locked", true)
         action("Unlock with device credential") { requestCredential() }
     }
@@ -396,6 +422,19 @@ class StudyHomeActivity : Activity() {
     @Deprecated("Activity result callback retained for API 27 platform-only shell")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == READER_RESULT) {
+            if (allowed() && resultCode == RESULT_OK && data != null) {
+                val excerpt = runCatching { StudyExcerpt.create(
+                    requireNotNull(data.getStringExtra(StudyExcerpt.TEXT)),
+                    requireNotNull(data.getStringExtra(StudyExcerpt.EDITION)),
+                    requireNotNull(data.getStringExtra(StudyExcerpt.LOCATION))) }.getOrNull()
+                if (excerpt != null && books.any { it.name == excerpt.source.edition.documentId }) {
+                    readerExcerpt = excerpt; learning.resetFocus(); page = "Flashcards"; offset = 0
+                    refresh()
+                } else message("Reader excerpt unavailable")
+            }
+            return
+        }
         if (requestCode == CONFIRM_CREDENTIAL) {
             val requested = credentialRequest; val disable = credentialDisable; credentialRequest = false; credentialDisable = false
             if (requested && resultCode == RESULT_OK && getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true) {
@@ -426,7 +465,7 @@ class StudyHomeActivity : Activity() {
             if(name.isBlank()||count==null||count !in 1..100){message("Enter a title and 1–100 pages");return@fields}
             val target=source?.let(::savedTarget)
             val create:(String?)->Unit={selected->work({notebookStore.create(StudyNotebookStore.Record(name,source?.name,selected),count)}) {open(it)}}
-            if(target!=null)choose("Link location",listOf("Resume publication","Exact last saved reading location")){i->create(if(i==1)target else null)} else create(null)
+            if(target!=null)choose("Link location",listOf("Resume publication","Last saved page location")){i->create(if(i==1)target else null)} else create(null)
         }
     }
     private fun open(file:File, target:String?=null) {
@@ -434,7 +473,7 @@ class StudyHomeActivity : Activity() {
         if(!file.isFile||file.canonicalFile.parentFile!=Books.dir(this).canonicalFile){message("Document unavailable");return}
         val launch=Intent(this,ReaderActivity::class.java).putExtra(ReaderActivity.EXTRA_BOOK_PATH,file.absolutePath).putExtra(ReaderActivity.EXTRA_BOOK_ID,file.name)
         if(target!=null)launch.putExtra(ReaderActivity.EXTRA_STUDY_EDITION,file.name).putExtra(ReaderActivity.EXTRA_STUDY_SOURCE,target)
-        startActivity(launch)
+        startActivityForResult(launch, READER_RESULT)
     }
-    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;const val EXPORT_BACKUP=123;const val RESTORE_BACKUP=124;const val IMPORT_OLD_BACKUP=125;const val EXPORT_WORKSPACE=126;const val RESTORE_WORKSPACE=127;const val CONFIRM_CREDENTIAL=128;val worker=Executors.newSingleThreadExecutor()}
+    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;const val EXPORT_BACKUP=123;const val RESTORE_BACKUP=124;const val IMPORT_OLD_BACKUP=125;const val EXPORT_WORKSPACE=126;const val RESTORE_WORKSPACE=127;const val CONFIRM_CREDENTIAL=128;const val READER_RESULT=129;val worker=Executors.newSingleThreadExecutor()}
 }

@@ -278,6 +278,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         override val activity get() = this@ReaderActivity
         override val docHandle get() = this@ReaderActivity.docHandle
         override val currentPage get() = this@ReaderActivity.currentPage
+        override fun selectionTarget() = this@ReaderActivity.selectionTarget()
+        override fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) = this@ReaderActivity.sendExcerpt(target, text, range)
         override val viewW get() = this@ReaderActivity.viewW
         override val viewH get() = this@ReaderActivity.viewH
         override val zoom get() = this@ReaderActivity.zoom
@@ -708,6 +710,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         sessionStartMs = 0L
         // The tool palette is deliberately NOT collapsed here. Whether the tools are out is the
         // reader's working posture and survives leaving the app, the way the chosen tool does.
+        lasso.invalidate()
         if (::selectionToolbar.isInitialized) selectionToolbar.dismiss()
         if (::toolOptions.isInitialized) toolOptions.dismiss()
         mainHandler.removeCallbacks(fingerLongPress) // drop any pending finger gesture on leaving
@@ -832,11 +835,49 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         engine.execute { importAndOpen(uri) }
     }
 
+    private fun selectionTarget() = StudySelectionTarget(docHandle, studyGeneration, currentPage,
+        viewW, viewH, zoom, panX, panY, tool.name, 0L)
+
+    private fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) {
+        if (closingStudy || !lasso.valid(target)) return
+        if (!StudyExcerpt.validText(text)) {
+            Toast.makeText(this, "Select a shorter excerpt (up to 4096 UTF-8 bytes)", Toast.LENGTH_LONG).show()
+            return
+        }
+        closingStudy = true
+        pendingPageDelta = 0; autoTurn.stop()
+        stylus.cancelPendingOnPause()
+        engine.execute {
+            val result = runCatching {
+                require(lasso.valid(target) && NativeBridge.nativeCurrentPage(target.handle) == target.page)
+                val id = currentBookId
+                val location = when {
+                    id.endsWith(".pdf") && !reflowOn -> "pdf-page:${target.page}"
+                    id.endsWith(".epub") -> range ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
+                    else -> error("Unsupported source")
+                }
+                val excerpt = StudyExcerpt.create(text, id, location)
+                // The native range was captured directly from this selection. Reopening validates
+                // both endpoints again against the new pagination before navigating.
+                require(closeDocument())
+                Intent().putExtra(StudyExcerpt.TEXT, excerpt.text).putExtra(StudyExcerpt.EDITION, id)
+                    .putExtra(StudyExcerpt.LOCATION, location)
+            }
+            runOnUiThread {
+                result.onSuccess { setResult(RESULT_OK, it); finish() }.onFailure {
+                    closingStudy = false; stylus.resumeCapture()
+                    Toast.makeText(this, "Cannot return excerpt. Check source and saved ink.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     @Deprecated("Platform back callback retained for API 27")
     override fun onBackPressed() {
         if (!workspaceReader) { finish(); return }
         if (closingStudy) return
         closingStudy = true
+        lasso.invalidate()
         pendingPageDelta = 0
         autoTurn.stop()
         stylus.cancelPendingOnPause()
@@ -878,6 +919,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             diag { "DIAG surfaceChanged ${width}x$height ignored (already rendered)" }
             return
         }
+        if (viewW != width || viewH != height) lasso.invalidate()
         viewW = width
         viewH = height
         bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -1078,21 +1120,26 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             // (line spacing + alignment were restored above, in the same nativeSetTypography call)
             pageCount = NativeBridge.nativePageCount(docHandle)
             // Consume the exact source target once, only for the matching immutable edition.
-            val sourceTarget = intent.getStringExtra(EXTRA_STUDY_SOURCE)
+            val requestedTarget = intent.getStringExtra(EXTRA_STUDY_SOURCE)
             val sourceId = intent.getStringExtra(EXTRA_STUDY_EDITION)
+            val sourceTarget = if (sourceId == bookId && requestedTarget != null) requestedTarget
+                else if (path.endsWith(".epub")) StudyWorkspace.prefs(this, "study_source_positions")
+                    .getString(bookId, null)?.takeIf { it.startsWith("pin:") } else null
             intent.removeExtra(EXTRA_STUDY_SOURCE)
             intent.removeExtra(EXTRA_STUDY_EDITION)
-            if (sourceTarget != null && sourceId == bookId) {
+            if (sourceTarget != null) {
                 val reached = runCatching {
                     when {
                         sourceTarget.startsWith("pdf-page:") && path.endsWith(".pdf") -> {
                             val target = sourceTarget.substringAfter(':').toInt()
                             require(target in 0 until pageCount)
                             NativeBridge.nativeJumpToPage(docHandle, target)
-                            true
+                            NativeBridge.nativeCurrentPage(docHandle) == target
                         }
                         sourceTarget.startsWith("pin:") && path.endsWith(".epub") ->
                             NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget.removePrefix("pin:"))
+                        sourceTarget.startsWith("range:") && path.endsWith(".epub") ->
+                            NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget)
                         else -> false
                     }
                 }.getOrDefault(false)
@@ -1295,7 +1342,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         }
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
-        currentPage = NativeBridge.nativeCurrentPage(handle)
+        val renderedPage = NativeBridge.nativeCurrentPage(handle)
+        if (currentPage != renderedPage) lasso.invalidate()
+        currentPage = renderedPage
         // Bake the CORE's strokes for this page onto the rendered page (RR6) before blitting.
         pageStrokes = try {
             WireCodec.decodeStrokes(NativeBridge.nativeInkStrokesForDraw(handle, currentPage))
