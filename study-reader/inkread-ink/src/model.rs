@@ -254,7 +254,10 @@ enum Edit {
     },
     /// A clipboard paste appended these (already re-id'd, offset) strokes; undo removes them by id.
     AddMany { strokes: Vec<Stroke> },
-    Sweep { before: Vec<Stroke>, after: Vec<Stroke> },
+    Sweep {
+        before: Vec<Stroke>,
+        after: Vec<Stroke>,
+    },
 }
 
 /// All ink on one page, with an undo/redo history (RR6-FR3).
@@ -371,7 +374,10 @@ impl InkLayer {
         if !radius.is_finite() || !(0.0..=1.0).contains(&radius) || radius == 0.0 {
             return Err(InkError::NonFinite("erase radius"));
         }
-        if xy.iter().any(|v| !v.is_finite() || !(0.0..=1.0).contains(v)) {
+        if xy
+            .iter()
+            .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
+        {
             return Err(InkError::NonFinite("erase path"));
         }
         let count: usize = self.strokes.iter().map(|s| s.points.len()).sum();
@@ -777,7 +783,9 @@ mod tests {
         let mut layer = InkLayer::new();
         drawn(&mut layer, &[(0.1, 0.5), (0.9, 0.5)]);
         let before = layer.strokes().to_vec();
-        assert!(layer.erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.05, true).unwrap());
+        assert!(layer
+            .erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.05, true)
+            .unwrap());
         assert_eq!(layer.strokes().len(), 2);
         assert!(layer.strokes()[0].points.last().unwrap().x < 0.45);
         assert!(layer.strokes()[1].points[0].x > 0.55);
@@ -794,7 +802,9 @@ mod tests {
         let mut layer = InkLayer::new();
         drawn(&mut layer, &[(0.1, 0.5), (0.9, 0.5)]);
         drawn(&mut layer, &[(0.1, 0.9), (0.9, 0.9)]);
-        assert!(layer.erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.02, false).unwrap());
+        assert!(layer
+            .erase_sweep(&[0.5, 0.2, 0.5, 0.8], 0.02, false)
+            .unwrap());
         assert_eq!(layer.strokes().len(), 1);
         assert!(layer.undo());
         assert_eq!(layer.strokes().len(), 2);

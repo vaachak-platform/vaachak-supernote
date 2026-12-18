@@ -76,7 +76,9 @@ impl ReaderSession {
     /// Resolve an engine-native anchor against the current pagination; no page-number fallback.
     pub fn study_jump_pin(&mut self, json: &str) -> CoreResult<bool> {
         if json.len() > 8192 {
-            return Err(CoreError::InvalidArgument("source pin exceeds limit".into()));
+            return Err(CoreError::InvalidArgument(
+                "source pin exceeds limit".into(),
+            ));
         }
         let pin = crate::position::PinPosition::from_json(json)?;
         let Some(page) = self.document.study_resolve_pin(&pin) else {

@@ -1730,9 +1730,7 @@ fn study_epub_ink_is_layout_partitioned() {
     first
         .ink_begin_stroke(Tool::Pen, InkColor::BLACK, 0.01, 0)
         .unwrap();
-    first
-        .ink_add_point(0.5, 0.5, 1.0, None, None, 0)
-        .unwrap();
+    first.ink_add_point(0.5, 0.5, 1.0, None, None, 0).unwrap();
     first.ink_end_stroke().unwrap();
     assert_eq!(first.ink_strokes().len(), 1);
     drop(first);

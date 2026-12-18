@@ -115,7 +115,9 @@ fn read_document_file(path: &str) -> CoreResult<Vec<u8>> {
         .read_to_end(&mut bytes)
         .map_err(|e| CoreError::InvalidArgument(format!("read {path}: {e}")))?;
     if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
-        return Err(CoreError::InvalidArgument("document exceeds Study limit".into()));
+        return Err(CoreError::InvalidArgument(
+            "document exceeds Study limit".into(),
+        ));
     }
     Ok(bytes)
 }

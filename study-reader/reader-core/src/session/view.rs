@@ -33,7 +33,11 @@ impl ReaderSession {
 
     /// Set the page fit mode (RR4 — KOReader's "Fit"). Re-render to apply.
     pub fn set_fit(&mut self, mode: FitMode) {
-        self.fit_mode = if self.study_layout_locked { FitMode::Page } else { mode };
+        self.fit_mode = if self.study_layout_locked {
+            FitMode::Page
+        } else {
+            mode
+        };
     }
 
     /// The current page fit mode.
@@ -66,7 +70,11 @@ impl ReaderSession {
 
     /// Set render quality (`0` = low, `1` = default, `2` = high; clamped) — RR4. Re-render to apply.
     pub fn set_render_quality(&mut self, q: u8) {
-        self.render_quality = if self.study_layout_locked { 1 } else { q.min(2) };
+        self.render_quality = if self.study_layout_locked {
+            1
+        } else {
+            q.min(2)
+        };
     }
 
     /// The current render quality step.

@@ -11,15 +11,24 @@ use crate::persistence::sidecar::SidecarPaths;
 impl ReaderSession {
     /// Bind Study ink to the fixed PDF or the EPUB layout used to create it. Legacy EPUB
     /// annotations at the root are preserved, but never displayed in an unverified layout.
-    pub fn attach_study_ink(&mut self, path: &std::path::Path, environment: &str) -> CoreResult<()> {
+    pub fn attach_study_ink(
+        &mut self,
+        path: &std::path::Path,
+        environment: &str,
+    ) -> CoreResult<()> {
         if environment.len() != 64 || !environment.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(CoreError::InvalidArgument("invalid layout environment".into()));
+            return Err(CoreError::InvalidArgument(
+                "invalid layout environment".into(),
+            ));
         }
         let base = SidecarPaths::for_document(path);
         let key = self.document.study_layout_key();
         let paths = match &key {
             Some(key) => SidecarPaths::from_root(
-                base.root().join("study-layout-v1").join(key).join(environment),
+                base.root()
+                    .join("study-layout-v1")
+                    .join(key)
+                    .join(environment),
             ),
             None => base,
         };
@@ -190,7 +199,12 @@ impl ReaderSession {
     }
 
     /// Apply an atomic swept eraser edit and persist using the existing autosave policy.
-    pub fn study_erase_sweep(&mut self, xy: &[f32], radius: f32, precision: bool) -> CoreResult<bool> {
+    pub fn study_erase_sweep(
+        &mut self,
+        xy: &[f32],
+        radius: f32,
+        precision: bool,
+    ) -> CoreResult<bool> {
         let changed = self.layer.erase_sweep(xy, radius, precision)?;
         if changed {
             self.persist_after_edit()?;
