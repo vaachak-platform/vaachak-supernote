@@ -59,6 +59,39 @@ impl ReaderSession {
         self.policy.on_page_turn(page_rect)
     }
 
+    /// Checked Study navigation: save outgoing edits, then read the destination before moving.
+    /// No transient read failure can substitute an empty layer for stored annotations.
+    pub fn study_jump_to_page_checked(&mut self, page: usize) -> CoreResult<Vec<RefreshCommand>> {
+        if !self.study_ink_bound {
+            return Ok(self.jump_to_page(page));
+        }
+        self.study_prepare_navigation()?;
+        let target = page.min(self.page_count().saturating_sub(1));
+        if target != self.page {
+            let layer = match &self.ink {
+                Some(store) => store.load_page(target)?,
+                None => InkLayer::new(),
+            };
+            self.page = target;
+            self.layer_page = target;
+            self.layer = layer;
+            self.reset_view_for_page_turn();
+        }
+        let page_rect = Rect::full(self.viewport.width, self.viewport.height);
+        Ok(self.policy.on_page_turn(page_rect))
+    }
+
+    pub fn study_on_gesture_checked(
+        &mut self,
+        gesture: Gesture,
+    ) -> CoreResult<Vec<RefreshCommand>> {
+        let target = match gesture {
+            Gesture::NextPage => self.page.saturating_add(1),
+            Gesture::PrevPage => self.page.saturating_sub(1),
+        };
+        self.study_jump_to_page_checked(target)
+    }
+
     /// The document outline (RR11-FR2), a pass-through to [`Document::toc`].
     #[must_use]
     pub fn toc(&self) -> Vec<TocEntry> {
@@ -87,7 +120,7 @@ impl ReaderSession {
         if page >= self.page_count() {
             return Ok(false);
         }
-        self.jump_to_page(page);
+        self.study_jump_to_page_checked(page)?;
         Ok(true)
     }
 

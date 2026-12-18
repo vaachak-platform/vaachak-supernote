@@ -32,7 +32,27 @@ impl ReaderSession {
             ),
             None => base,
         };
-        self.attach_ink_store(Arc::new(FsInkStore::new(paths)))?;
+        let store = Arc::new(FsInkStore::new(paths));
+        if let Some(id) = &self.identity {
+            match store.load_metadata()? {
+                Some(meta) if meta.matches(id) => {}
+                Some(_) => {
+                    return Err(CoreError::Persistence("foreign Study ink identity".into()));
+                }
+                None if store.pages_with_ink()?.is_empty() => {
+                    store.save_metadata(&SidecarMetadata::from_identity(id, self.page_count()))?;
+                }
+                None => {
+                    return Err(CoreError::Persistence(
+                        "unverified Study ink identity".into(),
+                    ));
+                }
+            }
+        }
+        let layer = store.load_page(self.page)?;
+        self.ink = Some(store);
+        self.layer = layer;
+        self.layer_page = self.page;
         self.study_ink_bound = true;
         self.study_layout_locked = key.is_some();
         Ok(())
@@ -246,12 +266,26 @@ impl ReaderSession {
     /// Persist after an edit: write now (immediate mode), or just mark the page dirty (deferred
     /// mode) so the shell's debounced [`Self::save_ink`] coalesces the fsync.
     fn persist_after_edit(&mut self) -> CoreResult<()> {
+        self.ink_dirty = self.autosave_deferred || self.study_ink_bound;
         if self.autosave_deferred {
-            self.ink_dirty = true;
             Ok(())
         } else {
-            self.autosave_ink()
+            self.flush_ink()
         }
+    }
+
+    /// Before a Study navigation, keep the outgoing layer until its pending edit is durable.
+    /// An error is reported to JNI; no page or layer is changed by this check.
+    pub fn study_prepare_navigation(&mut self) -> CoreResult<()> {
+        if self.study_ink_bound {
+            let committed = self.layer.finish_stroke().is_some();
+            self.ink_dirty |= committed || self.erase_changed;
+            self.erase_changed = false;
+            if self.ink_dirty {
+                self.flush_ink()?;
+            }
+        }
+        Ok(())
     }
 
     /// Flush the current page's ink to the store (RR20-FR2) — an explicit save for pause/close and
@@ -310,6 +344,10 @@ impl ReaderSession {
         self.ink_dirty = false;
         self.layer = self.load_layer_for_page(self.page);
         self.layer_page = self.page;
+        self.reset_view_for_page_turn();
+    }
+
+    pub(super) fn reset_view_for_page_turn(&mut self) {
         // Preserve the reading magnification across a page turn (#52 — PDF nav responsiveness):
         // dropping a zoomed-in view back to full-page fit on every turn forced the user to re-zoom,
         // costing a second render to reach their intended view. Keep the zoom and the horizontal

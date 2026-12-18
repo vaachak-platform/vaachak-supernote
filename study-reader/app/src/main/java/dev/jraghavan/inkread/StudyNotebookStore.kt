@@ -3,7 +3,7 @@ package dev.jraghavan.inkread
 
 import java.io.*
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import org.vaachak.study.core.StudyDurableFiles
 import java.util.UUID
 
 /** Metadata is committed before its PDF becomes visible in the library. A crash before publish
@@ -37,7 +37,7 @@ internal class StudyNotebookStore(private val books: File, private val metadata:
         }
     }
     fun write(id: String, record: Record) {
-        val dest = File(metadata, name(id)); Files.createDirectories(metadata.toPath())
+        val dest = File(metadata, name(id)); StudyDurableFiles.ensureDirectory(metadata)
         val temp = Files.createTempFile(metadata.toPath(), ".note-meta-", ".part")
         try {
             FileOutputStream(temp.toFile()).use { raw ->
@@ -45,11 +45,11 @@ internal class StudyNotebookStore(private val books: File, private val metadata:
                 out.writeInt(MAGIC); out.writeUTF(record.title); out.writeUTF(record.sourceId.orEmpty()); out.writeUTF(record.target.orEmpty())
                 out.flush(); raw.fd.sync()
             }
-            Files.move(temp, dest.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            StudyDurableFiles.publish(temp, dest.toPath(), replace = true)
         } finally { Files.deleteIfExists(temp) }
     }
     fun create(record: Record, pages: Int): File {
-        Files.createDirectories(books.toPath())
+        StudyDurableFiles.ensureDirectory(books)
         val id = "notebook-${UUID.randomUUID()}.pdf"
         val dest = File(books, id)
         require(!dest.exists() && read(id) == null)
@@ -59,9 +59,26 @@ internal class StudyNotebookStore(private val books: File, private val metadata:
             FileOutputStream(temp.toFile()).use { raw -> raw.write(pdf); raw.fd.sync() }
             write(id, record)
             // Publishing the PDF is the visibility boundary. No replacement of an existing book.
-            Files.move(temp, dest.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            StudyDurableFiles.publish(temp, dest.toPath(), replace = false)
             return dest
         } finally { Files.deleteIfExists(temp) }
+    }
+    /** Read-only bounded recovery inventory. Never remove or republish orphan records. */
+    fun orphanCount(): Int {
+        if (!metadata.exists()) return 0
+        var scanned = 0
+        var orphaned = 0
+        Files.newDirectoryStream(metadata.toPath()).use { entries ->
+            for (entry in entries) {
+                require(++scanned <= 10_000) { "Notebook metadata inventory limit exceeded" }
+                val filename = entry.fileName.toString()
+                if (!filename.endsWith(".pdf.meta")) continue
+                val id = filename.removeSuffix(".meta")
+                name(id)
+                if (!File(books, id).isFile) orphaned++
+            }
+        }
+        return orphaned
     }
     private companion object { const val MAGIC = 0x564e3031 }
 }

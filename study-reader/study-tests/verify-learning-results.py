@@ -5,10 +5,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 EXPECTED = {
-    'ExamEngineTest': 10, 'LearningEngineTest': 11, 'LocalLearningStoreTest': 6,
+    'ExamEngineTest': 10, 'LearningEngineTest': 11, 'LocalLearningStoreTest': 9,
     'TutorCoverageTest': 8, 'TutorCoverageValidationTest': 3, 'TutorEngineTest': 15,
     'TutorPlanningTest': 9, 'TutorPlanContractTest': 4, 'PracticeDraftTest': 5,
-    'dev.jraghavan.inkread.StudyNotebookStoreTest': 3,
+    'dev.jraghavan.inkread.StudyNotebookStoreTest': 4,
 }
 root = Path(sys.argv[1])
 total = 0
@@ -22,4 +22,4 @@ for name, minimum in EXPECTED.items():
     assert len(report.findall('testcase')) == count, name
     total += count
     print(f'PASS: {name}: {count} tests')
-print(f'PASS: {total} D04 learning and notebook unit tests executed without failure or skip')
+print(f'PASS: {total} D05-A learning and notebook unit tests executed without failure or skip')

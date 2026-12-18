@@ -395,7 +395,9 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOnGesture<'
                 &CoreError::InvalidArgument(format!("unknown gesture code {code}")),
             )
         })?;
-        let commands = session.on_gesture(gesture);
+        let commands = session
+            .study_on_gesture_checked(gesture)
+            .map_err(|e| throw(env, &e))?;
         let bytes = encode_commands(&commands);
         env.byte_array_from_slice(&bytes)
     })
@@ -498,7 +500,9 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeJumpToPage<
         // SAFETY: borrowed, not owned (Amendment 2).
         let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
         let target = if page < 0 { 0usize } else { page as usize };
-        let commands = session.jump_to_page(target);
+        let commands = session
+            .study_jump_to_page_checked(target)
+            .map_err(|e| throw(env, &e))?;
         let bytes = encode_commands(&commands);
         env.byte_array_from_slice(&bytes)
     })

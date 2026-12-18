@@ -11,6 +11,17 @@ class StudyNotebookStoreTest {
         try { val books=File(root,"books"); val meta=File(root,"meta"); block(StudyNotebookStore(books,meta),books,meta) }
         finally { root.deleteRecursively() }
     }
+    @Test fun orphanInventoryPreservesRecords() = withStore { store,books,meta ->
+        val id = "notebook-00000000-0000-0000-0000-000000000001.pdf"
+        store.write(id, StudyNotebookStore.Record("Orphan",null,null))
+        val record = File(meta,"$id.meta")
+        val before = record.readBytes()
+        assertEquals(1,store.orphanCount())
+        assertTrue(before.contentEquals(record.readBytes()))
+        assertFalse(File(books,id).exists())
+        store.create(StudyNotebookStore.Record("Published",null,null),1)
+        assertEquals(1,store.orphanCount())
+    }
     @Test fun publishesPdfWithLinkedMetadata() = withStore { store,books,meta ->
         val source="a".repeat(64)+".pdf"
         val file=store.create(StudyNotebookStore.Record("Notes",source,"pdf-page:4"),2)

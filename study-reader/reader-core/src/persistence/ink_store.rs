@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -86,11 +86,19 @@ fn read_page_capped(path: &Path, max_bytes: u64) -> CoreResult<Option<Vec<u8>>> 
             meta.len()
         )));
     }
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(io_err(e)),
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io_err(e)),
+    };
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(io_err)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(CoreError::CorruptDocument("sidecar grew past limit".into()));
     }
+    Ok(Some(bytes))
 }
 
 /// Best-effort directory fsync so a rename/unlink is itself durable across power loss (RR20-FR6):
@@ -123,6 +131,23 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> CoreResult<()> {
         sync_dir(parent);
     }
     Ok(())
+}
+
+// Single engine writer: never replace a previous quarantine. Refuse if all names are occupied.
+fn unused_recovery_path(src: &Path, suffix: &str) -> CoreResult<OsString> {
+    for index in 0..1024 {
+        let mut candidate = src.as_os_str().to_owned();
+        candidate.push(suffix);
+        if index != 0 {
+            candidate.push(format!(".{index}"));
+        }
+        match fs::symlink_metadata(Path::new(&candidate)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(candidate),
+            Err(e) => return Err(io_err(e)),
+            Ok(_) => {}
+        }
+    }
+    Err(CoreError::Persistence("recovery inventory full".into()))
 }
 
 /// Filesystem adapter — the production [`InkStore`] over a `book.inkread/` directory.
@@ -187,12 +212,11 @@ impl InkStore for FsInkStore {
     }
 
     fn load_metadata(&self) -> CoreResult<Option<SidecarMetadata>> {
-        match fs::read(self.paths.metadata_file()) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
+        match read_page_capped(&self.paths.metadata_file(), 1 << 20)? {
+            Some(bytes) => serde_json::from_slice(&bytes)
                 .map(Some)
                 .map_err(|e| CoreError::Persistence(format!("metadata.json: {e}"))),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(io_err(e)),
+            None => Ok(None),
         }
     }
 
@@ -205,8 +229,7 @@ impl InkStore for FsInkStore {
 
     fn quarantine_page(&self, page: usize) -> CoreResult<()> {
         let src = self.paths.page_file(page);
-        let mut dst: OsString = src.as_os_str().to_owned();
-        dst.push(".corrupt"); // ".inkbin.corrupt" no longer matches the page-scan suffix
+        let dst = unused_recovery_path(&src, ".corrupt")?;
         match fs::rename(&src, Path::new(&dst)) {
             Ok(()) => {
                 if let Some(parent) = src.parent() {
@@ -221,10 +244,8 @@ impl InkStore for FsInkStore {
 
     fn reset_stale_annotations(&self) -> CoreResult<()> {
         let src = self.paths.annotations_dir();
-        let mut dst: OsString = src.as_os_str().to_owned();
-        dst.push(".stale");
-        let dst = Path::new(&dst);
-        let _ = fs::remove_dir_all(dst); // drop any prior quarantine so the rename can land
+        let recovery = unused_recovery_path(&src, ".stale")?;
+        let dst = Path::new(&recovery);
         match fs::rename(&src, dst) {
             Ok(()) => {
                 if let Some(parent) = src.parent() {
@@ -454,6 +475,40 @@ mod tests {
                 .exists(),
             "old ink preserved in the .stale dir"
         );
+    }
+
+    #[test]
+    fn study_repeated_quarantine_preserves_originals() {
+        let tmp = TempDir::new();
+        let store = fs_store(&tmp);
+        store.save_page(0, &one_stroke_layer()).unwrap();
+        let page = store.paths.page_file(0);
+        fs::write(&page, b"first").unwrap();
+        store.quarantine_page(0).unwrap();
+        fs::write(&page, b"second").unwrap();
+        store.quarantine_page(0).unwrap();
+        let mut first = page.as_os_str().to_owned();
+        first.push(".corrupt");
+        let mut second = first.clone();
+        second.push(".1");
+        assert_eq!(fs::read(first).unwrap(), b"first");
+        assert_eq!(fs::read(second).unwrap(), b"second");
+    }
+
+    #[test]
+    fn study_repeated_stale_reset_preserves_originals() {
+        let tmp = TempDir::new();
+        let store = fs_store(&tmp);
+        for _ in 0..2 {
+            store.save_page(0, &one_stroke_layer()).unwrap();
+            store.reset_stale_annotations().unwrap();
+        }
+        let mut first = store.paths.annotations_dir().into_os_string();
+        first.push(".stale");
+        let mut second = first.clone();
+        second.push(".1");
+        assert!(Path::new(&first).join("page-0001.inkbin").is_file());
+        assert!(Path::new(&second).join("page-0001.inkbin").is_file());
     }
 
     #[test]

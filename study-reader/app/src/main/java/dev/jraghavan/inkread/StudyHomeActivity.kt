@@ -185,6 +185,16 @@ class StudyHomeActivity : Activity() {
             }
         }
         label("EPUB annotations are separate for each layout. Older unbound ink is kept, not automatically relocated.",17f)
+        label("Data recovery",24f,true)
+        action("Inspect orphan notebook records") {
+            work({ notebookStore.orphanCount() }) { count -> message("Orphan metadata records: $count. Originals retained; no automatic recovery.") }
+        }
+        action("Export learning backup") {
+            confirm("Export unencrypted learning data only. Books, annotations, notebooks and vaults are not included. Choose a local destination you trust.") { backupPicker(true) }
+        }
+        action("Restore learning backup") {
+            confirm("Restore a Study V2 learning backup only if no live snapshot exists or it is byte-identical. Legacy and encrypted vault formats are not supported.") { backupPicker(false) }
+        }
         action("Redraw workspace") { render() }
         label("Offline only · Local study data is not encrypted. No accounts, AI or network access. Reader: InkRead-derived AGPL-3.0-only.",17f)
     }
@@ -235,7 +245,7 @@ class StudyHomeActivity : Activity() {
         if(busy) return; busy=true
         worker.execute {
             val result=runCatching(block)
-            runOnUiThread { busy=false; if(!isFinishing&&!isDestroyed) result.onSuccess(done).onFailure { message("Operation could not be completed. Saved data retained."); if(!loaded) { shell("Study unavailable",true);action("Retry") { refresh() } } } }
+            runOnUiThread { busy=false; if(!isFinishing&&!isDestroyed) result.onSuccess(done).onFailure { message("Operation not confirmed. Inspect saved data before retrying."); if(!loaded) { shell("Study unavailable",true);action("Retry") { refresh() } } } }
         }
     }
     internal fun refresh() {
@@ -253,6 +263,16 @@ class StudyHomeActivity : Activity() {
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,if(request==PICK_BOOK) arrayOf("application/pdf","application/epub+zip","application/octet-stream") else arrayOf("application/json","text/plain","application/octet-stream"));addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
         try{startActivityForResult(intent,request)}catch(_:android.content.ActivityNotFoundException){message("No file picker available")}
     }
+    private fun backupPicker(export: Boolean) {
+        val intent = Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            if (export) putExtra(Intent.EXTRA_TITLE, "vaachak-learning.vbk")
+            addFlags(if (export) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, if (export) EXPORT_BACKUP else RESTORE_BACKUP) }
+        catch (_: android.content.ActivityNotFoundException) { message("No file picker available") }
+    }
     internal var importDeck:java.util.UUID?=null
     internal fun importCards(deck:java.util.UUID){importDeck=deck;openPicker(PICK_CARDS)}
     internal fun importQuestions(){openPicker(PICK_QUESTIONS)}
@@ -260,6 +280,8 @@ class StudyHomeActivity : Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data);if(resultCode!=RESULT_OK)return;val uri=data?.data?:return
         when(requestCode){
+            EXPORT_BACKUP -> work({ requireNotNull(contentResolver.openOutputStream(uri, "w")).use { store.exportSnapshot(it) } }) { message("Learning backup exported. Keep it private.") }
+            RESTORE_BACKUP -> work({ requireNotNull(contentResolver.openInputStream(uri)).use { store.restoreSnapshot(it) } }) { restored -> message(if (restored) "Learning backup restored" else "Identical learning snapshot already present"); refresh() }
             PICK_BOOK -> work({ val file=Books.importFrom(this,uri)?:error("Import failed");file }) { file->open(file) }
             PICK_CARDS -> { val deck=importDeck?:return;work({ val cards=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::cards);store.learning{cards.forEach{card(deck,it,now)}} }) { refresh() } }
             PICK_QUESTIONS -> work({val questions=requireNotNull(contentResolver.openInputStream(uri)).use(LearningImport::questions);store.learning{questions.forEach{question(it)}}}) {refresh()}
@@ -280,5 +302,5 @@ class StudyHomeActivity : Activity() {
         if(target!=null)launch.putExtra(ReaderActivity.EXTRA_STUDY_EDITION,file.name).putExtra(ReaderActivity.EXTRA_STUDY_SOURCE,target)
         startActivity(launch)
     }
-    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;val worker=Executors.newSingleThreadExecutor()}
+    private companion object {const val PICK_BOOK=120;const val PICK_CARDS=121;const val PICK_QUESTIONS=122;const val EXPORT_BACKUP=123;const val RESTORE_BACKUP=124;val worker=Executors.newSingleThreadExecutor()}
 }
