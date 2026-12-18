@@ -51,6 +51,13 @@ public final class StudyFiles {
         }
     }
 
+    /** Validate an existing immutable edition without importing, renaming or opening a sidecar. */
+    public static void verifyEdition(File file) throws IOException {
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) || file.length() < 5 || file.length() > MAX_BYTES)
+            throw new IOException("Invalid publication size or file type");
+        if (!file.getName().equals(hash(file) + type(file))) throw new IOException("Publication identity mismatch");
+    }
+
     private static MessageDigest sha256() {
         try { return MessageDigest.getInstance("SHA-256"); }
         catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
