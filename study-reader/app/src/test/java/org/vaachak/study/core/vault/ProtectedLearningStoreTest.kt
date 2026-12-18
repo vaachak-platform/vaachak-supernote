@@ -55,7 +55,7 @@ class ProtectedLearningStoreTest {
     @Test fun protectedBackupRestoresToDifferentKeyAndRefusesConflict() = inDirectory { dir ->
         val source = LocalLearningStore(File(dir, "source.bin"), TestKey())
         source.learning { deck("Original") }; val id = source.read().decks.single().id
-        val pass = "fixture passphrase only".toCharArray()
+        val pass = java.util.UUID.randomUUID().toString().toCharArray()
         try {
             val out = ByteArrayOutputStream(); source.exportProtected(out, pass); val backup = out.toByteArray()
             val destination = File(dir, "dest.bin"); val target = LocalLearningStore(destination, TestKey())
@@ -71,8 +71,8 @@ class ProtectedLearningStoreTest {
     @Test fun rejectsWrongPassphraseTamperedAndTruncatedBackup() = inDirectory { dir ->
         val source = LocalLearningStore(File(dir, "source.bin"), TestKey())
         source.learning { deck("Source") }
-        val pass = "fixture passphrase only".toCharArray()
-        val wrong = "different fixture pass".toCharArray()
+        val pass = java.util.UUID.randomUUID().toString().toCharArray()
+        val wrong = pass.clone().apply { this[0] = if (this[0] == 'a') 'b' else 'a' }
         try {
             val out = ByteArrayOutputStream(); source.exportProtected(out, pass); val backup = out.toByteArray()
             val dest = File(dir, "dest.bin"); val key = TestKey(); val target = LocalLearningStore(dest, key)
