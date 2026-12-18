@@ -612,6 +612,15 @@ pub trait Document {
     /// Resolve a [`PinPosition`](crate::position::PinPosition) back to the global page that contains
     /// it under the CURRENT pagination — re-anchoring a saved location after a re-layout (RR12-FR4).
     /// `None` for a fixed-layout format (it has no pins). Default: none.
+    /// Study-only layout partition identity; fixed-page documents have no partition.
+    fn study_layout_key(&self) -> Option<String> {
+        None
+    }
+
+    fn study_resolve_pin(&self, _pin: &crate::position::PinPosition) -> Option<usize> {
+        None
+    }
+
     fn pin_to_page(&self, _pin: &crate::position::PinPosition) -> Option<usize> {
         None
     }

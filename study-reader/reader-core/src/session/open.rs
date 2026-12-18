@@ -138,6 +138,8 @@ impl ReaderSession {
             book: None,
             caches: Caches::new(&ResourceBudget::default_tablet_epd()),
             ink: None,
+            study_ink_bound: false,
+            study_layout_locked: false,
             layer: InkLayer::new(),
             zoom: 1.0,
             pan_x: 0.0,

@@ -11,10 +11,11 @@ data class ReaderEdition(val profileId: String, val documentId: String, val sha2
 }
 sealed interface ReaderSourceAnchor {
     val edition: ReaderEdition
-    data class Pdf(override val edition: ReaderEdition, val page: Int) : ReaderSourceAnchor {
-        init { require(page >= 0) }
+    data class Pdf(override val edition: ReaderEdition, val page: Int, val exact: Boolean = false) : ReaderSourceAnchor {
+        init { require(page >= 0 && edition.documentId.endsWith(".pdf")) }
     }
     data class Epub(override val edition: ReaderEdition, val locator: String) : ReaderSourceAnchor {
-        init { require(locator == "document") }
+        init { require(edition.documentId.endsWith(".epub"))
+            require(locator == "document" || (locator.startsWith("pin:") && locator.length in 5..8192)) }
     }
 }

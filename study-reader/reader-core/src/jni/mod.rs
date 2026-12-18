@@ -42,8 +42,6 @@ use crate::document::{
     NormRect, Typography,
 };
 use crate::error::{CoreError, CoreResult};
-use crate::persistence::ink_store::{FsInkStore, InkStore};
-use crate::persistence::sidecar::SidecarPaths;
 use crate::persistence::sqlite::SqliteStore;
 use crate::persistence::{BookId, PaginationProgress, ReaderStore};
 use crate::render::{PixelBuffer, Viewport};

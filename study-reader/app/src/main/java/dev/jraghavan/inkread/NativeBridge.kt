@@ -61,6 +61,9 @@ object NativeBridge {
     ): Long
 
     /** Persist the current reading position (RR12-FR3); store-less session = no-op. */
+    external fun nativeStudyPagePin(handle: Long): String
+    external fun nativeStudyJumpPin(handle: Long, pin: String): Boolean
+
     external fun nativeSavePosition(handle: Long)
 
     /** The current 0-based page index (RR11) — page indicator + resume verification. */
@@ -326,7 +329,7 @@ object NativeBridge {
     // ---- ink annotation, persisted by the core to a sidecar (RR6/RR10 / ADR-INKREAD-0010) ----
 
     /** Attach a `.inkread` sidecar store for the open document so strokes persist (RR10). */
-    external fun nativeAttachInkStore(handle: Long, docPath: String)
+    external fun nativeAttachInkStore(handle: Long, docPath: String, environment: String)
 
     /** Export every page's ink into the PDF at [outPath] (ADR-INKREAD-0005). [flatten] bakes the
      *  ink into the page content (visible in any viewer); false writes editable Ink annotations.
@@ -345,6 +348,8 @@ object NativeBridge {
     external fun nativeInkAddPoints(handle: Long, xy: FloatArray)
 
     /** Commit the in-progress stroke / eraser gesture; autosaves the page only if it changed. */
+    external fun nativeStudyEraseSweep(handle: Long, xy: FloatArray, radius: Float, precision: Boolean): Boolean
+
     external fun nativeInkEndStroke(handle: Long)
 
     /** Opt into deferred-autosave mode: edits mark the page dirty instead of fsyncing on every

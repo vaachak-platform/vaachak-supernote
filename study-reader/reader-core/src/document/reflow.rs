@@ -1117,6 +1117,26 @@ impl Document for EpubBackend {
         EpubBackend::page_pin(self, page)
     }
 
+    fn study_layout_key(&self) -> Option<String> {
+        let laid = self.laid();
+        Some(layout_key(&laid.opts, laid.request.font_id, self.chapter_count()).replace('|', "-"))
+    }
+
+    fn study_resolve_pin(&self, pin: &PinPosition) -> Option<usize> {
+        let chapter = usize::try_from(pin.chapter_index).ok()?;
+        if self.chapter_keys.get(chapter)? != &pin.chapter_id
+            || pin.text_offset < 0
+            || pin.chapter_start != 0
+            || pin.chapter_end != i32::MAX
+            || pin.node_position != 0
+            || pin.xpath.len() != 1
+            || pin.xpath[0] < 0
+        {
+            return None;
+        }
+        Some(EpubBackend::pin_to_page(self, pin))
+    }
+
     fn pin_to_page(&self, pin: &PinPosition) -> Option<usize> {
         Some(EpubBackend::pin_to_page(self, pin))
     }

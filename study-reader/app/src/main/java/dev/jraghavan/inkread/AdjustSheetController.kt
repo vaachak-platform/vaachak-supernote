@@ -46,6 +46,7 @@ class AdjustSheetController(private val host: Host) {
 
         /** Whether the open book is a daily issue, whose column count is fixed by its layout style
          *  (ADR-INKREAD-0018 D3), so the manual Columns control does not apply and is hidden. */
+        val studyLayoutLocked: Boolean
         val isDailyIssue: Boolean
 
         /** Current zoom as a percentage, for the Zoom tab's label. */
@@ -108,7 +109,7 @@ class AdjustSheetController(private val host: Host) {
             Triple("Page", R.drawable.ic_menu_page) { pagePanel() },
             Triple("Font", R.drawable.ic_menu_font) { fontPanel() },
             Triple("Display", R.drawable.ic_menu_display) { displayPanel() },
-        )
+        ).filter { !host.studyLayoutLocked || it.first == "Display" }
         val cells = ArrayList<LinearLayout>()
         fun select(i: Int) {
             content.removeAllViews()
@@ -491,7 +492,7 @@ class AdjustSheetController(private val host: Host) {
                 host.repaintPanel()
             }
         }))
-        container.addView(settingRow("Quality", segmented(listOf("Low", "Default", "High"), prefs.renderQuality) { which ->
+        if (!host.studyLayoutLocked) container.addView(settingRow("Quality", segmented(listOf("Low", "Default", "High"), prefs.renderQuality) { which ->
             prefs.renderQuality = which
             host.diag { "DIAG render quality=$which" }
             host.engineExecute {
@@ -661,6 +662,10 @@ class AdjustSheetController(private val host: Host) {
      *  [announce] toasts the new size (pinch feedback); [warnIfFixed] toasts when the doc is
      *  fixed-layout so the size can't change (Font panel feedback). */
     fun applyReflowScale(rawIdx: Int, announce: Boolean = false, warnIfFixed: Boolean = false) {
+        if (host.studyLayoutLocked) {
+            Toast.makeText(activity, "Change EPUB text size in Study Settings, then reopen", Toast.LENGTH_LONG).show()
+            return
+        }
         val idx = rawIdx.coerceIn(0, DisplayPrefs.TEXT_SCALES.size - 1)
         prefs.textScale = DisplayPrefs.TEXT_SCALES[idx]
         if (announce) activity.runOnUiThread {

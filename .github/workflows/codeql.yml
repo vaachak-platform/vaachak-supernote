@@ -50,5 +50,15 @@ jobs:
       - name: Build for CodeQL
         run: ./gradlew :leisure:assembleDebug --no-daemon --no-build-cache --rerun-tasks --stacktrace --console=plain --warning-mode=summary --no-problems-report --no-configuration-cache
 
+      - name: Compile Study reader for CodeQL
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDK_MANAGER"
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --install 'platforms;android-34' 'build-tools;34.0.0'
+          export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
+          cd study-reader
+          ./gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac --no-daemon --no-build-cache --rerun-tasks --stacktrace --console=plain --no-configuration-cache
+
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@0d579ffd059c29b07949a3cce3983f0780820c98 # v4

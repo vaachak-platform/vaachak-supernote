@@ -14,6 +14,7 @@ internal object LearningWire {
     private const val QUESTION = 3
     private const val REVIEW = 4
     private const val PRACTICE = 5
+    private const val PENDING_PRACTICE = 9
 
     fun encode(content: LearningContent): ByteArray = when (content) {
         is ExamHeader, is ExamItem -> ExamWire.encode(content)
@@ -32,6 +33,7 @@ internal object LearningWire {
                 is QuestionDraft -> { buffer.putInt(QUESTION); writer.question(content) }
                 is LearningReview -> { buffer.putInt(REVIEW); writer.review(content) }
                 is PracticeItem -> { buffer.putInt(PRACTICE); writer.practice(content) }
+                is PendingPracticeItem -> { buffer.putInt(PENDING_PRACTICE); writer.pendingPractice(content) }
                 is ExamHeader, is ExamItem, is TutorRecord -> error("Payload dispatch failed")
             }
             return buffer.array().copyOf(buffer.position())
@@ -49,6 +51,7 @@ internal object LearningWire {
             QUESTION -> reader.question()
             REVIEW -> reader.review()
             PRACTICE -> reader.practice()
+            PENDING_PRACTICE -> reader.pendingPractice()
             ExamWire.HEADER, ExamWire.ITEM -> ExamWire.decode(type, buffer)
             TutorWire.TYPE -> TutorWire.decode(buffer)
             else -> throw IllegalArgumentException("Unknown learning record")
@@ -88,6 +91,11 @@ internal class LearningWriter(private val buffer: ByteBuffer) {
     fun review(value: LearningReview) {
         uuid(value.card); buffer.putLong(value.cardRevision); text(value.rating.name); buffer.putLong(value.at)
         buffer.putInt(LearningScheduler.VERSION); schedule(value.before); schedule(value.after)
+    }
+    fun pendingPractice(value: PendingPracticeItem) {
+        uuid(value.attempt); buffer.putInt(value.position); buffer.putInt(value.count)
+        uuid(value.questionEntry.id); buffer.putLong(value.questionEntry.revision); question(value.question)
+        indices(value.selected); buffer.putInt(if (value.independent) 1 else 0); buffer.putInt(if (value.checked) 1 else 0)
     }
     fun practice(value: PracticeItem) {
         uuid(value.attempt); buffer.putInt(value.position); buffer.putInt(value.count)
@@ -146,6 +154,14 @@ internal class LearningReader(private val buffer: ByteBuffer) {
         val expected = LearningScheduler.next(before, rating, at)
         require(after.days == expected.days && after.dueAt == expected.dueAt && after.reviewedAt == expected.reviewedAt)
         return LearningReview(card, revision, rating, at, before, after)
+    }
+    fun pendingPractice(): PendingPracticeItem {
+        val attempt = uuid(); val position = buffer.int; val count = buffer.int
+        val entry = LearningEntry(uuid(), buffer.long, question())
+        val selected = indices()
+        val independent = buffer.int; val checked = buffer.int
+        require(independent in 0..1 && checked in 0..1)
+        return PendingPracticeItem(attempt, position, count, entry, independent == 1, selected, checked == 1)
     }
     fun practice(): PracticeItem {
         val attempt = uuid()

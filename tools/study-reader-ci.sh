@@ -20,6 +20,9 @@ cargo fmt --all --check
 cargo clippy --locked --workspace -- -D warnings
 cargo test --locked --workspace -- --nocapture 2>&1 | tee build/study-evidence/rust-tests.log
 if grep -q 'host libpdfium UNVERIFIED' build/study-evidence/rust-tests.log; then echo 'PDFium tests skipped' >&2; exit 1; fi
+for name in study_precision_sweep_splits_and_undoes_as_one_edit study_whole_sweep_crosses_between_samples study_sweep_invalid_or_miss_preserves_model study_precision_sweep_removes_dot_and_preserves_miss study_epub_ink_is_layout_partitioned study_source_pin_rejects_foreign_chapter; do
+    grep -Eq "test .*::${name} \.\.\. ok" build/study-evidence/rust-tests.log || { echo "Missing D04 native test: $name" >&2; exit 1; }
+done
 cargo metadata --locked --format-version 1 > build/study-evidence/cargo-metadata.json
 bash scripts/check-licenses.sh
 bash scripts/check-vendor-neutral.sh
@@ -31,11 +34,13 @@ python3 "$ROOT/tools/study-reader-pdfium.py" android "$DEST/libpdfium.so"
 mv "$DEST/pdfium-notices" build/study-evidence/android-pdfium-notices
 "$TC/llvm-readelf" -h -d --dyn-syms "$DEST/libreader.so" > build/study-evidence/reader-elf.txt
 grep -q 'AArch64' build/study-evidence/reader-elf.txt
-grep -q 'Java_dev_jraghavan_inkread_NativeBridge_nativeHello' build/study-evidence/reader-elf.txt
+for symbol in nativeHello nativeStudyEraseSweep nativeStudyPagePin nativeStudyJumpPin; do
+    grep -q "Java_dev_jraghavan_inkread_NativeBridge_$symbol" build/study-evidence/reader-elf.txt
+done
 # Preserve upstream build stack and locked native source. Debug candidate only.
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain --no-configuration-cache
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:koverXmlReportDebug --console=plain --no-configuration-cache
 python3 study-tests/verify-learning-results.py app/build/test-results/testDebugUnitTest | tee build/study-evidence/learning-tests.txt
 APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
 python3 "$ROOT/tools/verify-study-reader.py" "$APK"
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md .github/workflows/study-reader.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md .github/workflows/study-reader.yml

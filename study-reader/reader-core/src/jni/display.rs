@@ -130,6 +130,12 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetViewport
     env.with_env(|env| -> jni::errors::Result<()> {
         let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
         let viewport = read_viewport(env, width, height, dpi)?;
+        if !session.study_viewport_allowed(viewport) {
+            return Err(throw(
+                env,
+                &CoreError::InvalidArgument("reopen to change EPUB layout".into()),
+            ));
+        }
         session.set_viewport(viewport);
         Ok(())
     })

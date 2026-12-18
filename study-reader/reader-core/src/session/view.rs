@@ -33,7 +33,7 @@ impl ReaderSession {
 
     /// Set the page fit mode (RR4 — KOReader's "Fit"). Re-render to apply.
     pub fn set_fit(&mut self, mode: FitMode) {
-        self.fit_mode = mode;
+        self.fit_mode = if self.study_layout_locked { FitMode::Page } else { mode };
     }
 
     /// The current page fit mode.
@@ -44,7 +44,7 @@ impl ReaderSession {
 
     /// Enable/disable auto-crop of the page's white margins (RR4). Re-render to apply.
     pub fn set_crop_auto(&mut self, auto: bool) {
-        self.crop_auto = auto;
+        self.crop_auto = auto && !self.study_layout_locked;
     }
 
     /// Whether auto-crop is on.
@@ -66,7 +66,7 @@ impl ReaderSession {
 
     /// Set render quality (`0` = low, `1` = default, `2` = high; clamped) — RR4. Re-render to apply.
     pub fn set_render_quality(&mut self, q: u8) {
-        self.render_quality = q.min(2);
+        self.render_quality = if self.study_layout_locked { 1 } else { q.min(2) };
     }
 
     /// The current render quality step.
@@ -78,7 +78,7 @@ impl ReaderSession {
     /// Set the pinch-zoom factor (clamped to `[1.0, MAX_ZOOM]`) and normalized pan `[0,1]`
     /// (RR5-FR3). The shell drives this from pinch + drag; render uses it on the next frame.
     pub fn set_zoom(&mut self, zoom: f32, pan_x: f32, pan_y: f32) {
-        self.zoom = if zoom.is_finite() {
+        self.zoom = if zoom.is_finite() && !self.study_layout_locked {
             zoom.clamp(1.0, MAX_ZOOM)
         } else {
             1.0
@@ -110,6 +110,9 @@ impl ReaderSession {
     /// format supports reflow (EPUB); `false` for fixed-layout PDF (no change). The shell re-renders
     /// the (possibly new) current page afterward.
     pub fn set_text_scale(&mut self, scale: f32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_text_scale(scale, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -124,6 +127,9 @@ impl ReaderSession {
     /// Set the reflow font family (`font_id` indexes the bundled faces); repaginates + keeps the
     /// chapter. Returns false for a fixed-layout document (RR4 — font select). Re-render after.
     pub fn set_font(&mut self, font_id: i32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_font(font_id, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -138,6 +144,9 @@ impl ReaderSession {
     /// Set the reflow line-spacing multiplier (RR4); repaginates EPUB preserving the chapter.
     /// `false` for a fixed-layout PDF. Re-render after.
     pub fn set_line_spacing(&mut self, mult: f32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_line_spacing(mult, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -158,6 +167,9 @@ impl ReaderSession {
     /// Set the reflow column count (1 or 2; #194); repaginates EPUB preserving the chapter.
     /// `false` for a fixed-layout PDF. Re-render after.
     pub fn set_columns(&mut self, columns: i32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_columns(columns, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -173,6 +185,9 @@ impl ReaderSession {
     /// chapter (RR16-FR2 / RR9-FR4 / #167). `true` if the document reflowed; `false` for a
     /// fixed-layout PDF. Re-render after.
     pub fn set_margin(&mut self, margin_pct: i32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_margin(margin_pct, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -187,6 +202,9 @@ impl ReaderSession {
     /// Set the reflow alignment (`0=Left,1=Justify,2=Center,3=Right`; RR4); repaginates EPUB
     /// preserving the chapter. `false` for a fixed-layout PDF. Re-render after.
     pub fn set_alignment(&mut self, align_code: i32) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_alignment(align_code, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));
@@ -218,6 +236,9 @@ impl ReaderSession {
         columns: i32,
         margin_pct: i32,
     ) -> bool {
+        if self.study_layout_locked {
+            return false;
+        }
         match self.document.set_typography(
             scale,
             font_id,
@@ -241,7 +262,7 @@ impl ReaderSession {
     /// shell uses this to enable/disable the Reflow control (disabled for scanned PDFs / EPUB).
     #[must_use]
     pub fn supports_reflow(&self) -> bool {
-        self.document.supports_reflow()
+        !self.study_ink_bound && self.document.supports_reflow()
     }
 
     /// Whether the **current** view honors zoom (a fixed-layout page that is not reflowed, RR25-FR3).
@@ -258,6 +279,9 @@ impl ReaderSession {
     /// invalidates the (now stale-keyed) crop cache. Returns `true` if the toggle applied, `false`
     /// if reflow is unavailable (no text layer / unsupported format). Re-render after.
     pub fn set_reflow(&mut self, on: bool) -> bool {
+        if self.study_ink_bound {
+            return false;
+        }
         match self.document.set_reflow(on, self.page) {
             Some(new_page) => {
                 self.page = new_page.min(self.page_count().saturating_sub(1));

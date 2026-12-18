@@ -13,15 +13,15 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeAttachInkSt
     _class: JClass<'local>,
     handle: jlong,
     doc_path: JString<'local>,
+    environment: JString<'local>,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         // SAFETY: borrowed, not owned (Amendment 2).
         let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
         let doc_path: String = doc_path.try_to_string(env)?;
-        let paths = SidecarPaths::for_document(Path::new(&doc_path));
-        let store: Arc<dyn InkStore> = Arc::new(FsInkStore::new(paths));
+        let environment: String = environment.try_to_string(env)?;
         session
-            .attach_ink_store(store)
+            .attach_study_ink(Path::new(&doc_path), &environment)
             .map_err(|e| throw(env, &e))?;
         Ok(())
     })
@@ -258,6 +258,32 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSave<'lo
         let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
         session.save_ink().map_err(|e| throw(env, &e))?;
         Ok(())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyEraseSweep<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    xy: JFloatArray<'local>,
+    radius: jfloat,
+    precision: jboolean,
+) -> jboolean {
+    env.with_env(|env| -> jni::errors::Result<jboolean> {
+        if xy.len(env)? > 4096 {
+            return Err(throw(
+                env,
+                &CoreError::InvalidArgument("erase path exceeds limit".into()),
+            ));
+        }
+        let pts = read_f32_array(env, &xy)?;
+        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        let changed = session
+            .study_erase_sweep(&pts, radius, precision)
+            .map_err(|e| throw(env, &e))?;
+        Ok(jboolean::from(changed))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

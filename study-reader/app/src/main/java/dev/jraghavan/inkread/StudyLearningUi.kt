@@ -19,16 +19,10 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
     private var index = 0
     private var cards: List<UUID>? = null
     private var revealed = false
-    private var practice: Practice? = null
+    private var practiceNext = false
     private var preview: TutorPlanPreview? = null
     private var planSelection: List<TutorPlanTask> = emptyList()
     private var history = false
-    private class Practice(val rows: List<LearningEntry>, val independent: Boolean) {
-        val id: UUID = UUID.randomUUID()
-        val answers = mutableListOf<Set<Int>>()
-        var selected = emptySet<Int>()
-        var feedback = false
-    }
     private fun label(text:String, size:Float=20f, strong:Boolean=false) { ui.label(text,size,strong) }
     private fun action(text:String, onClick:()->Unit) = ui.action(text,onClick=onClick)
     private fun <T> change(block:()->T) = ui.work(block) { ui.refresh() }
@@ -40,10 +34,11 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
     }
     fun pause() { timer.removeCallbacksAndMessages(null) }
     fun sync() = Unit
-    fun resetFocus() { cards=null;practice=null;revealed=false;preview=null;planSelection=emptyList();history=false;index=0;pause() }
+    fun resetFocus() { cards=null;practiceNext=false;revealed=false;preview=null;planSelection=emptyList();history=false;index=0;pause() }
     fun back():Boolean {
         if(data.activeExam()!=null || activeTutor(data)!=null){ui.message("Submit or explicitly discard the active session first");return true}
-        if(cards!=null||practice!=null){ui.confirm("Leave this review or unfinished practice round?"){resetFocus();ui.redraw()};return true}
+        if(data.pendingPractice().isNotEmpty()){ui.message("Finish or discard the saved practice round first");return true}
+        if(cards!=null){ui.confirm("Leave this review?"){resetFocus();ui.redraw()};return true}
         return false
     }
     fun renderFocus():Boolean {
@@ -59,7 +54,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             };return true
         }
         if(cards!=null){reviewScreen();return true}
-        if(practice!=null){practiceScreen();return true}
+        if(data.pendingPractice().isNotEmpty()){practiceScreen();return true}
         return false
     }
     fun render(page:String){when(page){"Flashcards"->flashcards();"Practice"->questions();"Exams"->exams();"Tutor"->curriculum();"Planner"->planner()}}
@@ -141,20 +136,26 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         val topics=data.questions.map{(it.content as QuestionDraft).topic}.distinct().sorted()
         ui.choose("Practice topic",listOf("All topics")+topics){i->beginPractice(data.questions.filter{i==0||(it.content as QuestionDraft).topic==topics[i-1]}.take(20))}
     }
-    private fun beginPractice(rows:List<LearningEntry>, independent:Boolean = true){if(rows.isEmpty()){ui.message("No questions available");return};practice=Practice(rows,independent);ui.redraw()}
+    private fun beginPractice(rows:List<LearningEntry>, independent:Boolean = true) {
+        if(rows.isEmpty()){ui.message("No questions available");return}
+        ui.work({store.practice{start(rows,independent)}}){practiceNext=true;ui.refresh()}
+    }
     private fun select(old:Set<Int>,i:Int,type:QuestionType)=if(type==QuestionType.MULTIPLE) {if(i in old)old-i else old+i} else setOf(i)
     private fun practiceScreen(){
-        val p=practice?:return;val row=p.rows[p.answers.size.coerceAtMost(p.rows.lastIndex)];val q=row.content as QuestionDraft
-        ui.shell("Practice ${p.answers.size+1} / ${p.rows.size}",true);label(q.prompt,28f,true)
-        q.options.forEachIndexed{i,s->ui.action(s,i in p.selected){if(!p.feedback){p.selected=select(p.selected,i,q.type);ui.redraw()}}}
-        if(!p.feedback)action("Check answer"){if(p.selected.isEmpty())ui.message("Choose an answer")else{p.feedback=true;ui.redraw()}}else{
+        val rows=data.pendingPractice(); if(rows.isEmpty())return
+        val cursor=rows.indexOfFirst{!(it.content as PendingPracticeItem).checked}
+        val position=if(cursor<0)rows.lastIndex else if(cursor>0&&!practiceNext)cursor-1 else cursor
+        val row=rows[position];val p=row.content as PendingPracticeItem;val q=p.question
+        ui.shell("Practice ${position+1} / ${rows.size}",true);label(q.prompt,28f,true)
+        q.options.forEachIndexed{i,s->ui.action(s,i in p.selected){if(!p.checked)change{store.practice{select(row.id,row.revision,select(p.selected,i,q.type))}}}}
+        if(!p.checked)action("Check answer"){
+            if(p.selected.isEmpty())ui.message("Choose an answer")else ui.work({store.practice{check(row.id,row.revision)}}){practiceNext=false;ui.refresh()}
+        }else{
             label(if(p.selected==q.correct)"Correct" else "Incorrect",24f,true);label("Answer: ${q.correct.sorted().joinToString("; "){q.options[it]}}");label(q.explain)
-            action(if(p.answers.size+1==p.rows.size)"Save practice result" else "Next question"){
-                if(p.answers.size+1==p.rows.size){val answers=p.answers+p.selected.let{listOf(it)};ui.work({store.learning{finish(p.id,p.rows,answers,now,p.independent)}}){practice=null;history=true;ui.refresh()}}
-                else {p.answers.add(p.selected);p.selected=emptySet();p.feedback=false;ui.redraw()}
-            }
+            if(cursor<0)action("Save practice result"){ui.work({store.practice{finish(p.attempt,now)}}){practiceNext=false;history=true;ui.refresh()}}
+            else action("Next question"){practiceNext=true;ui.redraw()}
         }
-        action("Discard unfinished round"){ui.confirm("Discard this unsaved practice round?"){practice=null;ui.redraw()}}
+        action("Discard unfinished round"){ui.confirm("Discard this saved practice round?"){ui.work({store.practice{discard(p.attempt)}}){practiceNext=false;ui.refresh()}}}
     }
     private fun exams(){
         label("Mock examinations",24f,true);label("Questions are frozen when the exam starts. The timer continues when you leave the application.",17f)
@@ -195,6 +196,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
     private fun curriculum(){
         label("Offline tutor",24f,true);label("Author lessons, objectives and questions. Feedback uses your authored answers and explanations; no AI.",17f)
         action("Learning preferences"){preferences()}
+        action("Diagnostic history"){diagnosticHistory()}
         action("New curriculum"){ui.fields("Curriculum",listOf("Name" to "")){v->tutor{subject(v[0])}}}
         val subjects=data.tutorEntries().filter{it.content is TutorSubject}
         val topics=data.tutorEntries().filter{it.content is TutorTopic}
@@ -280,6 +282,27 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         if(view.cursor>0)action("Previous block"){act(TutorLessonAction.Navigate(view.cursor-1))};if(view.cursor+1<view.count)action("Next block"){act(TutorLessonAction.Navigate(view.cursor+1))}
         if(view.readyToFinish)action("Complete lesson"){act(TutorLessonAction.Finish)}
         action("Discard lesson progress"){ui.confirm("Discard this active lesson?"){tutor{discardLesson(view.ref)}}}
+    }
+    private fun diagnosticHistory() {
+        ui.shell("Diagnostic history",true)
+        val ledger=TutorLedger(data.entries)
+        val rows=ledger.history().diagnostics
+        if(rows.isEmpty()) label("No submitted diagnostics")
+        rows.forEach { row ->
+            val topic=data.entries.firstOrNull { it.id==row.topic.id }?.content as? TutorTopic
+            action("${topic?.title?:"Topic"} · ${row.score.correct}/${row.score.total} correct") {
+                val view=ledger.diagnosticView(row.ref)
+                ui.shell("Diagnostic results",true)
+                view.prompts.forEachIndexed { i,q ->
+                    label(q.prompt,24f,true)
+                    label("Your answer: ${q.selected.sorted().joinToString { q.options[it] }.ifEmpty { "Unanswered" }}")
+                    label("Correct: ${view.correctChoices[i].sorted().joinToString { q.options[it] }}")
+                    label(view.explanations[i])
+                }
+                action("Back to history"){diagnosticHistory()}
+            }
+        }
+        action("Back to Tutor"){ui.navigate("Tutor")}
     }
     private fun diagnosticScreen(view:TutorDiagnosticView){
         val q=view.prompts[view.cursor];ui.shell("Diagnostic ${view.cursor+1} / ${view.prompts.size}",true);label(q.prompt,28f,true)

@@ -1,0 +1,185 @@
+{
+  "source": "PR 38 MobSF artifact 17170322588 (previously reviewed D03 report)",
+  "accepted": [
+    {
+      "key": [
+        "android_certificate_transparency",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "core/src/main/kotlin/org/vaachak/supernote/core/eink/SupernotePanel.kt",
+        "Log.w"
+      ],
+      "count": 2
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "leisure/src/main/java/org/vaachak/supernote/leisure/ui/books/BookShelfStore.kt",
+        "Log.w"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "leisure/src/main/java/org/vaachak/supernote/leisure/ui/comics/ComicShelfStore.kt",
+        "Log.w"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/AdjustSheetController.kt",
+        "Log.e"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/Bookmarks.kt",
+        "Log.w"
+      ],
+      "count": 2
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/FallbackFonts.kt",
+        "Log.e"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/LassoController.kt",
+        "Log.e"
+      ],
+      "count": 2
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/ReaderActivity.kt",
+        "Log.e"
+      ],
+      "count": 9
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/StylusInkController.kt",
+        "Log.e"
+      ],
+      "count": 3
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/UserFonts.kt",
+        "Log.e"
+      ],
+      "count": 2
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/eink/SupernoteEinkAdapter.kt",
+        "Log.e"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/eink/SupernoteEinkAdapter.kt",
+        "Log.w"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_kotlin_logging",
+        "note",
+        "study-reader/app/src/main/java/dev/jraghavan/inkread/eink/SupernoteInk.kt",
+        "Log.w"
+      ],
+      "count": 3
+    },
+    {
+      "key": [
+        "android_manifest_insecure_minsdk_warning",
+        "warning",
+        "study-reader/app/src/main/AndroidManifest.xml",
+        "android:minSdkVersion<29"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_prevent_screenshot",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_root_detection",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_safetynet",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_ssl_pinning",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    },
+    {
+      "key": [
+        "android_tapjacking",
+        "note",
+        ".",
+        "Missing Best Practice"
+      ],
+      "count": 1
+    }
+  ]
+}
