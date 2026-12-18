@@ -1134,7 +1134,15 @@ impl Document for EpubBackend {
         {
             return None;
         }
-        Some(EpubBackend::pin_to_page(self, pin))
+        let page = EpubBackend::pin_to_page(self, pin);
+        self.page_chars(page)
+            .iter()
+            .filter_map(|glyph| glyph.anchor)
+            .any(|anchor| {
+                anchor.block == pin.xpath[0] as usize
+                    && anchor.char_offset == pin.text_offset as usize
+            })
+            .then_some(page)
     }
 
     fn pin_to_page(&self, pin: &PinPosition) -> Option<usize> {

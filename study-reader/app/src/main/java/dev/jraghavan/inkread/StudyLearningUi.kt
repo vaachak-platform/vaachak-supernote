@@ -68,6 +68,18 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         val deck=decks.firstOrNull{it.id==selectedDeck}?:decks.first();selectedDeck=deck.id
         action("Deck: ${deckName(deck)}"){ui.choose("Deck",decks.map(::deckName)){selectedDeck=decks[it].id;index=0;ui.redraw()}}
         action("Review due in this deck"){beginReview(data.due(now,deck.id))}
+        ui.readerExcerpt?.let { excerpt ->
+            label("Reader excerpt ready. Choose a deck, then write a question.",17f)
+            action("Create flashcard from reader excerpt") {
+                ui.fields("Flashcard from reader", listOf("Front (question)" to "", "Back (excerpt)" to excerpt.text)) { values ->
+                    ui.work({
+                        require(ui.books.any { it.name == excerpt.source.edition.documentId })
+                        store.learning { card(deck.id, CardDraft(values[0], values[1], excerpt.source), now) }
+                    }) { ui.discardReaderExcerpt(); ui.refresh() }
+                }
+            }
+            action("Discard reader excerpt") { ui.discardReaderExcerpt(); ui.redraw() }
+        }
         action("New flashcard"){editCard(deck,null)}
         action("Import cards (JSON)"){ui.importCards(deck.id)}
         action("Rename deck"){ui.fields("Rename deck",listOf("Name" to deckName(deck))){v->learning{deck(v[0],deck)}}}

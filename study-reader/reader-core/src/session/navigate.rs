@@ -17,7 +17,10 @@ impl ReaderSession {
         page: usize,
         rect: NormRect,
     ) -> Option<(crate::position::PinPosition, crate::position::PinPosition)> {
-        self.document.selection_pins(page, rect)
+        let mapped = self
+            .view_transform()
+            .map_or(rect, |t| view_to_page_rect(rect, t));
+        self.document.selection_pins(page, mapped)
     }
 
     /// Apply a navigation gesture: move the position (clamped at the document ends), then
@@ -113,7 +116,22 @@ impl ReaderSession {
                 "source pin exceeds limit".into(),
             ));
         }
-        let pin = crate::position::PinPosition::from_json(json)?;
+        // `range:` carries the inclusive first/last glyph endpoints returned by selection_pins.
+        // Validate both endpoints before changing page or loading a different ink partition.
+        let pin = if let Some(range_json) = json.strip_prefix("range:") {
+            let range: crate::position::PageRange = serde_json::from_str(range_json)
+                .map_err(|e| CoreError::CorruptDocument(format!("source range: {e}")))?;
+            if range.start.chapter_index != range.end.chapter_index
+                || range.start.chapter_id != range.end.chapter_id
+                || range.start > range.end
+                || self.document.study_resolve_pin(&range.end).is_none()
+            {
+                return Ok(false);
+            }
+            range.start
+        } else {
+            crate::position::PinPosition::from_json(json)?
+        };
         let Some(page) = self.document.study_resolve_pin(&pin) else {
             return Ok(false);
         };

@@ -16,6 +16,7 @@ sealed interface ReaderSourceAnchor {
     }
     data class Epub(override val edition: ReaderEdition, val locator: String) : ReaderSourceAnchor {
         init { require(edition.documentId.endsWith(".epub"))
-            require(locator == "document" || (locator.startsWith("pin:") && locator.length in 5..8192)) }
+            require(locator == "document" || ((locator.startsWith("pin:") && locator.length in 5..8192) ||
+                (locator.startsWith("range:") && locator.length in 7..8192))) }
     }
 }

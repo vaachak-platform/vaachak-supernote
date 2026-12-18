@@ -60,10 +60,18 @@ pub fn text_in_rect(chars: &[CharBox], rect: NormRect) -> TextSelection {
 #[must_use]
 pub fn anchored_span(chars: &[CharBox], rect: NormRect) -> Option<(TextAnchor, TextAnchor)> {
     let confined = confine_to_columns(chars, rect.x0, rect.y0, rect.x1, rect.y1);
-    let mut selected = confined.iter().filter(|c| glyph_selected(&rect, &c.rect));
+    let mut selected = confined
+        .iter()
+        .filter(|c| !c.ch.is_whitespace() && glyph_selected(&rect, &c.rect));
     let start = selected.next()?.anchor?;
-    // `end` is the last selected glyph's anchor; a single-glyph selection collapses to `start`.
-    let end = selected.next_back().and_then(|c| c.anchor).unwrap_or(start);
+    let mut end = start;
+    for glyph in selected {
+        let anchor = glyph.anchor?;
+        if anchor.char_offset < end.char_offset {
+            return None;
+        }
+        end = anchor;
+    }
     Some((start, end))
 }
 

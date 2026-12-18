@@ -798,3 +798,22 @@ fn rect_helpers() {
         }
     );
 }
+
+#[test]
+fn study_selection_span_refuses_unanchored_glyph() {
+    let mut chars = anchored_line("abc", 0, 10);
+    chars[2].anchor = None;
+    let rect = NormRect {
+        x0: 0.0,
+        y0: 0.0,
+        x1: 1.0,
+        y1: 1.0,
+    };
+    assert!(anchored_span(&chars, rect).is_none());
+    chars[2].anchor = Some(TextAnchor {
+        block: 0,
+        char_offset: 12,
+    });
+    chars[1].anchor = None;
+    assert!(anchored_span(&chars, rect).is_none());
+}

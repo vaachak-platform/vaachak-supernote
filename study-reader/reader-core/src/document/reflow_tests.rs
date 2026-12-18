@@ -2028,3 +2028,21 @@ fn epub_link_scheme_and_query_handling() {
         "a ?query before the #fragment still resolves in-book"
     );
 }
+
+#[test]
+fn study_source_range_endpoints_resolve_after_repagination() {
+    let b = EpubBackend::open(SAMPLE.to_vec(), vp(400, 600)).unwrap();
+    let band = NormRect {
+        x0: 0.0,
+        y0: 0.0,
+        x1: 1.0,
+        y1: 0.5,
+    };
+    let (start, end) = b.selection_pins(0, band).expect("selection");
+    let before = (char_at(&b, &start), char_at(&b, &end));
+    assert!(before.0.is_some() && before.1.is_some());
+    b.set_text_scale(1.7, 0).unwrap();
+    assert!(b.study_resolve_pin(&start).is_some());
+    assert!(b.study_resolve_pin(&end).is_some());
+    assert_eq!((char_at(&b, &start), char_at(&b, &end)), before);
+}

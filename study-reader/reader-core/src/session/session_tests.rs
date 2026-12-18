@@ -1794,3 +1794,43 @@ fn study_source_pin_rejects_foreign_chapter() {
     foreign.chapter_index = i32::MAX;
     assert!(!s.study_jump_pin(&foreign.to_json()).unwrap());
 }
+
+#[test]
+fn study_source_pin_rejects_missing_glyph() {
+    let mut s = ReaderSession::open_epub(
+        SAMPLE_EPUB.to_vec(),
+        DeviceCapabilities::controllable_epd(),
+        Viewport::new(400, 600, 226),
+    )
+    .unwrap();
+    let pin = s.study_page_pin();
+    assert!(!pin.is_empty());
+    assert!(s.study_jump_pin(&pin).unwrap());
+    let mut invalid = crate::position::PinPosition::from_json(&pin).unwrap();
+    invalid.text_offset = i32::MAX;
+    assert!(!s.study_jump_pin(&invalid.to_json()).unwrap());
+    invalid = crate::position::PinPosition::from_json(&pin).unwrap();
+    invalid.xpath[0] = i32::MAX;
+    assert!(!s.study_jump_pin(&invalid.to_json()).unwrap());
+}
+
+#[test]
+fn study_source_range_rejects_invalid_end() {
+    let mut s = ReaderSession::open_epub(
+        SAMPLE_EPUB.to_vec(),
+        DeviceCapabilities::controllable_epd(),
+        Viewport::new(400, 600, 226),
+    )
+    .unwrap();
+    let pin = crate::position::PinPosition::from_json(&s.study_page_pin()).unwrap();
+    let range = crate::position::PageRange::new(pin.clone(), pin.clone());
+    let locator = format!("range:{}", serde_json::to_string(&range).unwrap());
+    assert!(s.study_jump_pin(&locator).unwrap());
+    let page = s.study_page_pin();
+    let mut bad_end = pin.clone();
+    bad_end.text_offset = i32::MAX;
+    let bad = crate::position::PageRange::new(pin, bad_end);
+    let locator = format!("range:{}", serde_json::to_string(&bad).unwrap());
+    assert!(!s.study_jump_pin(&locator).unwrap());
+    assert_eq!(s.study_page_pin(), page);
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require the D05-C Gradle unit tests to execute; no skip/zero-test success."""
+"""Require the D06 Gradle unit tests to execute; no skip/zero-test success."""
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -9,6 +9,7 @@ EXPECTED = {
     'TutorCoverageTest': 8, 'TutorCoverageValidationTest': 3, 'TutorEngineTest': 15,
     'TutorPlanningTest': 9, 'TutorPlanContractTest': 4, 'PracticeDraftTest': 5,
     'dev.jraghavan.inkread.StudyNotebookStoreTest': 6, 'dev.jraghavan.inkread.WorkspaceRecoveryTest': 8,
+    'dev.jraghavan.inkread.StudyReaderSelectionTest': 9,
 }
 root = Path(sys.argv[1])
 total = 0
@@ -22,4 +23,4 @@ for name, minimum in EXPECTED.items():
     assert len(report.findall('testcase')) == count, name
     total += count
     print(f'PASS: {name}: {count} tests')
-print(f'PASS: {total} D05-C learning and notebook unit tests executed without failure or skip')
+print(f'PASS: {total} D06 learning and notebook unit tests executed without failure or skip')

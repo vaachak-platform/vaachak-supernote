@@ -25,7 +25,7 @@ import kotlin.math.min
  * on the engine thread via [Host.engineExecute]. [selectionBounds]/[selectedIds] stay volatile —
  * written on the engine thread, read by the UI render path.
  */
-class LassoController(private val host: Host) {
+internal class LassoController(private val host: Host) {
 
     /** What the lasso needs from the reader shell. */
     interface Host {
@@ -36,6 +36,10 @@ class LassoController(private val host: Host) {
         val docHandle: Long
 
         val currentPage: Int
+
+        fun selectionTarget(): StudySelectionTarget
+
+        fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?)
 
         /** View geometry (the zoom/pan model stays in the shell). */
         val viewW: Int
@@ -133,6 +137,31 @@ class LassoController(private val host: Host) {
 
     /** In-progress selection stroke as interleaved view-px x,y; UI-thread only. */
     private val selBuf = ArrayList<Float>()
+    private var gestureTarget: StudySelectionTarget? = null
+    @Volatile private var inkTarget: StudySelectionTarget? = null
+    private val selectionEpoch = java.util.concurrent.atomic.AtomicLong()
+    private var textDialog: AlertDialog? = null
+
+    private fun target() = host.selectionTarget().copy(epoch = selectionEpoch.get())
+    internal fun valid(captured: StudySelectionTarget?) = captured?.matches(target()) == true
+    private fun validOnEngine(captured: StudySelectionTarget?): Boolean = captured != null && valid(captured) &&
+        runCatching { NativeBridge.nativeCurrentPage(captured.handle) == captured.page }.getOrDefault(false)
+
+    /** Invalidate callbacks immediately; clear UI gesture buffers on the main thread. */
+    fun invalidate() {
+        selectionEpoch.incrementAndGet()
+        inkTarget = null
+        selectedIds = IntArray(0)
+        selectionBounds = FloatArray(0)
+        runOnUiThread {
+            mainHandler.removeCallbacks(lassoFinalize)
+            mainHandler.removeCallbacks(selectionFinalize)
+            gestureTarget = null
+            lassoBuf.clear(); selBuf.clear(); movingSelection = false
+            textDialog?.dismiss(); textDialog = null
+            host.dismissSelectionToolbar()
+        }
+    }
 
     /** Net for a swallowed stylus UP during selection (mirrors the pen path's strokeFinalize). */
     private val selectionFinalize = Runnable { finalizeSelection() }
@@ -147,7 +176,7 @@ class LassoController(private val host: Host) {
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 6f), 0f)
     }
 
-    val hasSelection: Boolean get() = selectedIds.isNotEmpty()
+    val hasSelection: Boolean get() = selectedIds.isNotEmpty() && valid(inkTarget)
 
     /** Toggle Smart ↔ Freehand; returns the new mode's display name (for the toast). */
     fun cycleLassoMode(): String {
@@ -157,25 +186,17 @@ class LassoController(private val host: Host) {
 
     /** Drop any lasso selection when the page changes — the ids belong to the old page (engine). */
     fun dropSelectionForPageChange() {
-        if (selectedIds.isEmpty()) return
-        selectedIds = IntArray(0)
-        selectionBounds = FloatArray(0)
-        runOnUiThread { host.dismissSelectionToolbar() }
+        invalidate()
     }
 
     /** A tool switch ends any lasso selection (it's page- and tool-specific); no repaint here —
      *  the switch itself repaints. */
     fun dropSelectionForToolChange() {
-        selectedIds = IntArray(0)
-        selectionBounds = FloatArray(0)
-        host.dismissSelectionToolbar()
+        invalidate()
     }
 
     /** Forget the selection on document close (ink is persisted by the core to its sidecar). */
-    fun reset() {
-        selectedIds = IntArray(0)
-        selectionBounds = FloatArray(0)
-    }
+    fun reset() = invalidate()
 
     // ===== Lasso selection (ADR-INKREAD-0010) =====
 
@@ -186,10 +207,13 @@ class LassoController(private val host: Host) {
     fun captureLasso(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (selectedIds.isNotEmpty() && pointInSelection(e.x, e.y)) {
+                if (valid(inkTarget) && selectedIds.isNotEmpty() && pointInSelection(e.x, e.y)) {
+                    gestureTarget = target()
                     movingSelection = true
                     moveStartX = e.x; moveStartY = e.y
                 } else {
+                    invalidate()
+                    gestureTarget = target()
                     movingSelection = false
                     lassoBuf.clear()
                     lassoBuf.add(e.x); lassoBuf.add(e.y)
@@ -197,6 +221,7 @@ class LassoController(private val host: Host) {
                 }
             }
             MotionEvent.ACTION_MOVE -> {
+                if (!valid(gestureTarget)) return
                 if (movingSelection) return // the move is applied once, on UP (one e-ink refresh)
                 for (i in 0 until e.historySize) {
                     lassoBuf.add(e.getHistoricalX(i)); lassoBuf.add(e.getHistoricalY(i))
@@ -206,9 +231,12 @@ class LassoController(private val host: Host) {
                 // We own the loop pixels (firmware EMR ink suppressed): dashed marching-ants line.
                 host.drawLivePath(lassoBuf, lassoPaint)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> { invalidate(); host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() } }
+            MotionEvent.ACTION_UP -> {
+                if (!valid(gestureTarget)) return
                 if (movingSelection) {
                     movingSelection = false
+                    gestureTarget = null
                     applySelectionMove(e.x - moveStartX, e.y - moveStartY)
                 } else {
                     lassoBuf.add(e.x); lassoBuf.add(e.y)
@@ -240,6 +268,9 @@ class LassoController(private val host: Host) {
             host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() }
             return
         }
+        val captured = gestureTarget
+        gestureTarget = null
+        if (captured == null || !valid(captured)) { lassoBuf.clear(); return }
         val raw = lassoBuf.toFloatArray()
         lassoBuf.clear()
         val w = host.viewW; val h = host.viewH
@@ -252,7 +283,7 @@ class LassoController(private val host: Host) {
             i += 2
         }
         host.engineExecute {
-            if (host.docHandle == 0L) return@engineExecute
+            if (!validOnEngine(captured)) return@engineExecute
             val ids = try {
                 NativeBridge.nativeInkSelectInPolygon(host.docHandle, poly, lassoMode)
             } catch (e: RuntimeException) {
@@ -261,7 +292,8 @@ class LassoController(private val host: Host) {
             host.diag { "DIAG lasso selected ${ids.size} strokes from ${poly.size / 2}-pt loop" }
             // No ink under the loop → fall back to selecting the PRINTED words inside it (the user
             // circled book text, not handwriting). Lasso thus selects ink OR text — circle anything.
-            if (ids.isEmpty()) selectTextInLoop(poly) else setSelection(ids)
+            if (!validOnEngine(captured)) return@engineExecute
+            if (ids.isEmpty()) selectTextInLoop(poly, captured) else setSelection(ids, captured)
         }
     }
 
@@ -272,7 +304,7 @@ class LassoController(private val host: Host) {
      * its word, gaps filled ([NativeBridge.nativeTextLineSpan]). A **closed loop** around a few words
      * uses the polygon's bounding box ([NativeBridge.nativeTextInRect]). Then offer the actions.
      */
-    private fun selectTextInLoop(poly: FloatArray) {
+    private fun selectTextInLoop(poly: FloatArray, captured: StudySelectionTarget) {
         if (host.docHandle == 0L || poly.size < 6) {
             runOnUiThread { Toast.makeText(activity, "Nothing under the loop", Toast.LENGTH_SHORT).show() }
             return
@@ -294,15 +326,15 @@ class LassoController(private val host: Host) {
         val openDrag = kotlin.math.hypot(ex - sx, ey - sy) > OPEN_DRAG_FRAC
         val multiLine = (y1 - y0) > MULTILINE_DRAG_FRAC
         if (multiLine) {
-            if (openDrag) presentLineSpanSelection(sx, sy, ex, ey, "No text under the selection")
+            if (openDrag) presentLineSpanSelection(captured, sx, sy, ex, ey, "No text under the selection")
             // Closed loop: corner→corner. The last line is clipped to the loop's rightmost extent
             // (x1), an approximation — for an irregular loop that may run a word or two past where the
             // user closed it on the bottom line. Acceptable for circling a region; the directional
             // open-drag path above clips precisely to the actual lift point.
-            else presentLineSpanSelection(x0, y0, x1, y1, "No text under the selection")
+            else presentLineSpanSelection(captured, x0, y0, x1, y1, "No text under the selection")
         } else {
             // Single line → the dragged/circled span on that line (precise, horizontal).
-            presentTextSelection(x0, y0, x1, y1, "Nothing under the loop — circle ink or printed words")
+            presentTextSelection(captured, x0, y0, x1, y1, "Nothing under the loop — circle ink or printed words")
         }
     }
 
@@ -312,14 +344,21 @@ class LassoController(private val host: Host) {
      * drag. [emptyMsg] is toasted when the rect holds no text. A drag is a *selection*, never an
      * auto-lookup — the user picks Define from the action sheet if they want a definition.
      */
-    private fun presentTextSelection(x0: Float, y0: Float, x1: Float, y1: Float, emptyMsg: String) {
-        if (host.docHandle == 0L) return
+    private fun presentTextSelection(captured: StudySelectionTarget, x0: Float, y0: Float, x1: Float, y1: Float, emptyMsg: String) {
+        if (!validOnEngine(captured)) return
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeTextInRect(host.docHandle, host.currentPage, x0, y0, x1, y1))
         } catch (e: RuntimeException) {
             Selection("", emptyList())
         }
-        showSelectionResult(sel, emptyMsg)
+        // A rectangle and a line-span query have different selected glyph sets. Never derive
+        // a line-span locator from its bounding rectangle or gap-filled highlight boxes.
+        val range = if (sel.boxes.size == 1 && !sel.isEmpty && valid(captured)) {
+            runCatching { NativeBridge.nativeSelectionPins(captured.handle, captured.page, x0, y0, x1, y1) }
+                .getOrNull()?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 8180 }
+                ?.let { "range:$it" }
+        } else null
+        showSelectionResult(sel, emptyMsg, captured, range)
     }
 
     /**
@@ -327,23 +366,25 @@ class LassoController(private val host: Host) {
      * start point to its lift point — whole lines through to the line before the lift, the lift line
      * clipped to the word under it, inter-line gaps filled (see [NativeBridge.nativeTextLineSpan]).
      */
-    private fun presentLineSpanSelection(sx: Float, sy: Float, ex: Float, ey: Float, emptyMsg: String) {
-        if (host.docHandle == 0L) return
+    private fun presentLineSpanSelection(captured: StudySelectionTarget, sx: Float, sy: Float, ex: Float, ey: Float, emptyMsg: String) {
+        if (!validOnEngine(captured)) return
         host.diag { "DIAG lineSpan start=(%.3f,%.3f) lift=(%.3f,%.3f) page=${host.currentPage}".format(sx, sy, ex, ey) }
         val sel = try {
             WireCodec.decodeSelection(NativeBridge.nativeTextLineSpan(host.docHandle, host.currentPage, sx, sy, ex, ey))
         } catch (e: RuntimeException) {
             Selection("", emptyList())
         }
-        showSelectionResult(sel, emptyMsg)
+        showSelectionResult(sel, emptyMsg, captured)
     }
 
     /** Render the caught selection's boxes and offer the action sheet — shared by the bbox and
      *  line-span selection paths (engine thread). A drag is a *selection*, never an auto-lookup. */
-    private fun showSelectionResult(sel: Selection, emptyMsg: String) {
-        host.diag { "DIAG text selection: '${sel.text.take(60)}' boxes=${sel.boxes.size}" }
+    private fun showSelectionResult(sel: Selection, emptyMsg: String, captured: StudySelectionTarget, range: String? = null) {
+        if (!valid(captured)) return
+        host.diag { "DIAG text selection boxes=${sel.boxes.size}" }
         host.clearFirmwareInk() // wipe the firmware ink the select gesture left behind
         host.renderAndBlit()
+        if (!valid(captured)) return
         if (sel.isEmpty) {
             host.refreshPanel()
             runOnUiThread { Toast.makeText(activity, emptyMsg, Toast.LENGTH_SHORT).show() }
@@ -351,7 +392,7 @@ class LassoController(private val host: Host) {
         }
         drawTextSelectionBoxes(sel.boxes) // show what was caught, then offer actions
         host.refreshPanel()
-        runOnUiThread { showTextSelectionActions(sel) }
+        runOnUiThread { if (valid(captured)) showTextSelectionActions(sel, captured, range) }
     }
 
     /** Shade the selected printed-text boxes over the cached page (so the user sees the catch). */
@@ -365,25 +406,27 @@ class LassoController(private val host: Host) {
     }
 
     /** Action sheet for circled printed text: Define · Copy · Highlight (UI thread). */
-    private fun showTextSelectionActions(sel: Selection) {
+    private fun showTextSelectionActions(sel: Selection, captured: StudySelectionTarget, range: String?) {
         val snippet = sel.text.trim().replace(Regex("\\s+"), " ")
         // Define is a per-word action — it makes no sense for a multi-line selection, so a multi-line
         // catch (more than one line box) offers only Copy + Highlight.
-        val items = if (sel.boxes.size > 1) arrayOf("Copy", "Highlight", "Add to Digest")
-        else arrayOf("Define", "Copy", "Highlight", "Add to Digest")
-        AlertDialog.Builder(activity, R.style.InkDialog)
+        val items = if (sel.boxes.size > 1) arrayOf("Copy", "Highlight", "Create flashcard")
+        else arrayOf("Define", "Copy", "Highlight", "Create flashcard")
+        textDialog?.dismiss()
+        textDialog = AlertDialog.Builder(activity, R.style.InkDialog)
             .setTitle(if (snippet.length > 42) snippet.take(42) + "…" else snippet)
             .setItems(items) { _, which ->
+                if (!valid(captured)) { Toast.makeText(activity, "Selection is no longer current", Toast.LENGTH_SHORT).show(); return@setItems }
                 when (items[which]) {
                     "Define" -> host.defineSelectionText(snippet)
-                    "Copy" -> copyTextToClipboard(snippet)
-                    "Highlight" -> host.engineExecute { highlightTextBoxes(sel) }
-                    "Add to Digest" -> host.addDigestText(host.currentPage, sel.text, sel.boundsNorm())
+                    "Copy" -> copyTextToClipboard(sel.text)
+                    "Highlight" -> host.engineExecute { if (validOnEngine(captured)) highlightTextBoxes(sel) }
+                    "Create flashcard" -> host.sendExcerpt(captured, sel.text, range)
                 }
             }
             // Any dismissal (action chosen or cancelled) clears the box overlay; a Highlight redraws
             // it with the real annotation, a Define opens the dict card over the cleared page.
-            .setOnDismissListener { host.engineExecute { host.repaintPanel() } }
+            .setOnDismissListener { if (valid(captured)) host.engineExecute { if (valid(captured)) host.repaintPanel() } }
             .show()
     }
 
@@ -421,7 +464,9 @@ class LassoController(private val host: Host) {
     }
 
     /** Adopt `ids` as the selection, refresh the box, and show/update the selection toolbar (engine). */
-    private fun setSelection(ids: IntArray) {
+    private fun setSelection(ids: IntArray, captured: StudySelectionTarget?) {
+        if (!validOnEngine(captured)) return
+        inkTarget = captured
         selectedIds = ids
         selectionBounds = if (ids.isEmpty()) FloatArray(0) else try {
             NativeBridge.nativeInkSelectionBounds(host.docHandle, ids)
@@ -431,6 +476,7 @@ class LassoController(private val host: Host) {
         host.clearFirmwareInk() // wipe the firmware ink left by drawing the lasso loop
         host.repaintPanel()
         runOnUiThread {
+            if (!valid(captured)) return@runOnUiThread
             if (selectedIds.isEmpty()) {
                 host.dismissSelectionToolbar()
                 if (host.activeTool == Tool.LASSO) {
@@ -444,52 +490,66 @@ class LassoController(private val host: Host) {
 
     /** Position the selection toolbar over the selection's pixel bounds (UI thread). */
     private fun showSelectionToolbar() {
+        if (!valid(inkTarget)) return
         val b = selectionBounds
         if (b.size != 4) return
         val rect = RectF(host.nToVx(b[0]), host.nToVy(b[1]), host.nToVx(b[2]), host.nToVy(b[3]))
-        val canPaste = try { NativeBridge.nativeInkHasClipboard(host.docHandle) } catch (e: RuntimeException) { false }
-        host.showSelectionToolbar(rect, canPaste)
+        val captured = inkTarget
+        host.engineExecute {
+            if (!validOnEngine(captured)) return@engineExecute
+            val canPaste = try { NativeBridge.nativeInkHasClipboard(host.docHandle) } catch (e: RuntimeException) { false }
+            runOnUiThread { if (valid(captured)) host.showSelectionToolbar(rect, canPaste) }
+        }
     }
 
     /** Apply a drag-move of the selection by a view-px delta (engine thread + autosave). */
     private fun applySelectionMove(dxPx: Float, dyPx: Float) {
+        val captured = inkTarget
         val ids = selectedIds
-        if (ids.isEmpty() || host.viewW == 0 || host.viewH == 0) return
+        if (!valid(captured) || ids.isEmpty() || host.viewW == 0 || host.viewH == 0) return
         val dx = dxPx / (host.viewW * host.zoom); val dy = dyPx / (host.viewH * host.zoom)
         host.engineExecute {
+            if (!validOnEngine(captured)) return@engineExecute
             val changed = try {
                 NativeBridge.nativeInkMoveSelection(host.docHandle, ids, dx, dy)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Ink selection move failed"); false
             }
-            if (changed) setSelection(ids) // recompute bounds + re-show toolbar at the new spot
+            if (changed) setSelection(ids, captured) // recompute bounds + re-show toolbar at the new spot
         }
     }
 
     /** Handle a tap on the floating selection toolbar (UI thread → engine). */
     fun onSelectionAction(action: SelAction) {
+        val captured = inkTarget
+        if (!valid(captured)) return
         val ids = selectedIds
         when (action) {
-            SelAction.DONE -> clearSelection()
+            SelAction.DONE -> host.engineExecute { if (validOnEngine(captured)) clearSelectionAndRender() }
             SelAction.SELECT_ALL -> host.engineExecute {
+                if (!validOnEngine(captured)) return@engineExecute
                 val all = try { NativeBridge.nativeInkSelectAll(host.docHandle) } catch (e: RuntimeException) { IntArray(0) }
-                setSelection(all)
+                setSelection(all, captured)
             }
             SelAction.DELETE -> if (ids.isNotEmpty()) host.engineExecute {
+                if (!validOnEngine(captured)) return@engineExecute
                 try { NativeBridge.nativeInkDeleteSelection(host.docHandle, ids) } catch (e: RuntimeException) {}
                 clearSelectionAndRender()
             }
             SelAction.CUT -> if (ids.isNotEmpty()) host.engineExecute {
+                if (!validOnEngine(captured)) return@engineExecute
                 try { NativeBridge.nativeInkCutSelection(host.docHandle, ids) } catch (e: RuntimeException) {}
                 clearSelectionAndRender()
             }
             SelAction.COPY -> if (ids.isNotEmpty()) host.engineExecute {
+                if (!validOnEngine(captured)) return@engineExecute
                 try { NativeBridge.nativeInkCopySelection(host.docHandle, ids) } catch (e: RuntimeException) {}
-                runOnUiThread { showSelectionToolbar() } // refresh Paste-enabled state
+                runOnUiThread { if (valid(captured)) showSelectionToolbar() } // refresh Paste-enabled state
             }
             SelAction.PASTE -> host.engineExecute {
+                if (!validOnEngine(captured)) return@engineExecute
                 val newIds = try { NativeBridge.nativeInkPaste(host.docHandle, PASTE_OFFSET, PASTE_OFFSET) } catch (e: RuntimeException) { IntArray(0) }
-                if (newIds.isNotEmpty()) setSelection(newIds) else runOnUiThread { showSelectionToolbar() }
+                if (newIds.isNotEmpty()) setSelection(newIds, captured) else runOnUiThread { showSelectionToolbar() }
             }
             // Save the PDF text under the selection into the Supernote Digest; keep the selection up.
             SelAction.DIGEST -> if (ids.isNotEmpty()) host.addDigest(host.currentPage, selectionBounds.copyOf())
@@ -511,12 +571,7 @@ class LassoController(private val host: Host) {
     /** After undo/redo, the selected strokes may have changed; re-render and re-anchor the toolbar. */
     private fun refreshSelectionAfterHistory() {
         if (selectedIds.isEmpty()) { clearSelectionAndRender(); return }
-        setSelection(selectedIds)
-    }
-
-    /** Clear the selection (UI-triggered), then re-render to drop the box (engine). */
-    private fun clearSelection() {
-        host.engineExecute { clearSelectionAndRender() }
+        setSelection(selectedIds, inkTarget)
     }
 
     /**
@@ -529,8 +584,7 @@ class LassoController(private val host: Host) {
      * nothing.
      */
     private fun clearSelectionAndRender() {
-        selectedIds = IntArray(0)
-        selectionBounds = FloatArray(0)
+        invalidate()
         host.clearFirmwareInk()
         host.repaintPanel()
         runOnUiThread { host.dismissSelectionToolbar() }
@@ -542,11 +596,14 @@ class LassoController(private val host: Host) {
     fun captureSelection(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                invalidate()
+                gestureTarget = target()
                 selBuf.clear()
                 selBuf.add(e.x); selBuf.add(e.y)
                 armSelectionTimeout()
             }
             MotionEvent.ACTION_MOVE -> {
+                if (!valid(gestureTarget)) return
                 for (i in 0 until e.historySize) {
                     selBuf.add(e.getHistoricalX(i)); selBuf.add(e.getHistoricalY(i))
                 }
@@ -554,7 +611,9 @@ class LassoController(private val host: Host) {
                 armSelectionTimeout()
                 host.drawLivePath(selBuf, lassoPaint) // dashed select line (firmware EMR ink suppressed)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> { invalidate(); host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() } }
+            MotionEvent.ACTION_UP -> {
+                if (!valid(gestureTarget)) return
                 selBuf.add(e.x); selBuf.add(e.y)
                 mainHandler.removeCallbacks(selectionFinalize)
                 finalizeSelection()
@@ -570,6 +629,9 @@ class LassoController(private val host: Host) {
     /** Decide tap vs. drag and dispatch the lookup; stays in the (sticky) Define tool (UI thread). */
     private fun finalizeSelection() {
         if (selBuf.size < 2) { selBuf.clear(); return }
+        val captured = gestureTarget
+        gestureTarget = null
+        if (captured == null || !valid(captured)) { selBuf.clear(); return }
         val pts = selBuf.toFloatArray()
         selBuf.clear()
         val w = host.surfaceW.toFloat()
@@ -595,16 +657,17 @@ class LassoController(private val host: Host) {
                 // to the line before the lift, the lift line clipped to its word, gaps filled.
                 val sx = host.vToNx(pts[0]); val sy = host.vToNy(pts[1])
                 val ex = host.vToNx(pts[pts.size - 2]); val ey = host.vToNy(pts[pts.size - 1])
-                host.engineExecute { presentLineSpanSelection(sx, sy, ex, ey, "No text under the selection") }
+                host.engineExecute { if (valid(captured)) presentLineSpanSelection(captured, sx, sy, ex, ey, "No text under the selection") }
             } else {
                 // Single-line drag: the dragged horizontal span on that one line.
                 val r = floatArrayOf(host.vToNx(minX), host.vToNy(minY), host.vToNx(maxX), host.vToNy(maxY))
-                host.engineExecute { presentTextSelection(r[0], r[1], r[2], r[3], "No text under the selection") }
+                host.engineExecute { if (valid(captured)) presentTextSelection(captured, r[0], r[1], r[2], r[3], "No text under the selection") }
             }
         } else {
             // A single still tap is a word lookup (the dict card).
             val page = host.currentPage
-            host.engineExecute { host.defineWord(page, host.vToNx(pts[0]), host.vToNy(pts[1])) }
+            val nx = host.vToNx(pts[0]); val ny = host.vToNy(pts[1])
+            host.engineExecute { if (validOnEngine(captured)) host.defineWord(page, nx, ny) }
             // Wipe the firmware ink the define gesture left behind (it never becomes an annotation).
             host.engineExecute { host.clearFirmwareInk(); host.repaintPanel() }
         }

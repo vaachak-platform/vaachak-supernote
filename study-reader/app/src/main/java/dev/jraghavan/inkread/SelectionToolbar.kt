@@ -47,12 +47,17 @@ class SelectionToolbar(
             background = Ink.cardBg(Ink.RADIUS_CHIP)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        val win = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        val scroll = android.widget.HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+        val available = (host.width - dp(12)).coerceAtLeast(dp(56))
+        val win = PopupWindow(scroll, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             isOutsideTouchable = false // keep it up while the user works the selection
             isFocusable = false
         }
         // Hairline-separated cells read as a crisp instrument row on e-ink (vs. a blur of adjacent icons).
-        SelAction.values().forEachIndexed { i, action ->
+        SelAction.values().filter { it != SelAction.DIGEST }.forEachIndexed { i, action ->
             if (i > 0) row.addView(divider())
             val enabled = action != SelAction.PASTE || canPaste
             row.addView(cell(action, win, enabled))
@@ -62,14 +67,16 @@ class SelectionToolbar(
         val hostLoc = IntArray(2)
         host.getLocationOnScreen(hostLoc)
         row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val pw = row.measuredWidth
+        val pw = row.measuredWidth.coerceAtMost(available)
         val ph = row.measuredHeight
+        win.width = pw
         val margin = dp(6)
         val cx = hostLoc[0] + ((boundsPx.left + boundsPx.right) / 2f).toInt()
         var x = cx - pw / 2
         x = x.coerceIn(margin, (hostLoc[0] + host.width - pw - margin).coerceAtLeast(margin))
         var y = hostLoc[1] + boundsPx.top.toInt() - ph - dp(8)
         if (y < hostLoc[1] + margin) y = hostLoc[1] + boundsPx.bottom.toInt() + dp(8) // below if no room above
+        y = y.coerceIn(hostLoc[1] + margin, (hostLoc[1] + host.height - ph - margin).coerceAtLeast(hostLoc[1] + margin))
         popup = win
         win.showAtLocation(host, Gravity.NO_GRAVITY, x, y)
     }
@@ -83,7 +90,7 @@ class SelectionToolbar(
     private fun divider(): View = View(activity).apply {
         setBackgroundColor(Ink.hairline)
         val v = dp(10)
-        layoutParams = LinearLayout.LayoutParams(Ink.hair(), dp(48) - 2 * v).apply {
+        layoutParams = LinearLayout.LayoutParams(Ink.hair(), dp(56) - 2 * v).apply {
             gravity = Gravity.CENTER_VERTICAL
             setMargins(0, v, 0, v)
         }
@@ -96,9 +103,11 @@ class SelectionToolbar(
             setColorFilter(if (enabled) Ink.ink else Ink.disabled)
             val pad = dp(10)
             setPadding(pad, pad, pad, pad)
-            val side = dp(48)
+            val side = dp(56)
             layoutParams = LinearLayout.LayoutParams(side, side)
             contentDescription = action.label
+            isEnabled = enabled
+            isFocusable = enabled
             isClickable = enabled
             if (enabled) {
                 setOnClickListener {
