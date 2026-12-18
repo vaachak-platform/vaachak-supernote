@@ -14,6 +14,36 @@ class LocalLearningStoreTest {
         try { val file = File(dir, "learning.bin"); block(file, LocalLearningStore(file)) }
         finally { dir.deleteRecursively() }
     }
+    @Test fun backupRoundTripAndIdenticalRestore() = withStore { file, store ->
+        store.learning { deck("Backup deck") }
+        val out = java.io.ByteArrayOutputStream(); store.exportSnapshot(out)
+        val backup = out.toByteArray()
+        val target = File(file.parentFile, "restored.bin")
+        val restored = LocalLearningStore(target)
+        assertTrue(restored.restoreSnapshot(backup.inputStream()))
+        assertTrue(file.readBytes().contentEquals(target.readBytes()))
+        assertEquals(1, restored.read().decks.size)
+        assertFalse(restored.restoreSnapshot(backup.inputStream()))
+    }
+    @Test fun backupRejectsCorruptionAndLegacyWithoutCreatingSnapshot() = withStore { file, store ->
+        store.learning { deck("Backup deck") }
+        val out = java.io.ByteArrayOutputStream(); store.exportSnapshot(out)
+        val backup = out.toByteArray(); backup[backup.lastIndex] = (backup.last().toInt() xor 1).toByte()
+        val target = File(file.parentFile, "restored.bin")
+        val restored = LocalLearningStore(target)
+        assertThrows(IllegalArgumentException::class.java) { restored.restoreSnapshot(backup.inputStream()) }
+        assertThrows(IllegalArgumentException::class.java) { restored.restoreSnapshot(file.readBytes().inputStream()) }
+        assertFalse(target.exists())
+    }
+    @Test fun backupRefusesDifferentExistingSnapshot() = withStore { file, store ->
+        store.learning { deck("Source") }
+        val out = java.io.ByteArrayOutputStream(); store.exportSnapshot(out)
+        val target = File(file.parentFile, "other.bin")
+        val restored = LocalLearningStore(target); restored.learning { deck("Destination") }
+        val before = target.readBytes()
+        assertThrows(IllegalArgumentException::class.java) { restored.restoreSnapshot(out.toByteArray().inputStream()) }
+        assertTrue(before.contentEquals(target.readBytes()))
+    }
     @Test fun persistsReviewsAndRejectsStaleEdits() = withStore { file, store ->
         store.learning { deck("Test") }
         val deck = store.read().decks.single()

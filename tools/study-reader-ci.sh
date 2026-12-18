@@ -20,8 +20,8 @@ cargo fmt --all --check
 cargo clippy --locked --workspace -- -D warnings
 cargo test --locked --workspace -- --nocapture 2>&1 | tee build/study-evidence/rust-tests.log
 if grep -q 'host libpdfium UNVERIFIED' build/study-evidence/rust-tests.log; then echo 'PDFium tests skipped' >&2; exit 1; fi
-for name in study_precision_sweep_splits_and_undoes_as_one_edit study_whole_sweep_crosses_between_samples study_sweep_invalid_or_miss_preserves_model study_precision_sweep_removes_dot_and_preserves_miss study_epub_ink_is_layout_partitioned study_source_pin_rejects_foreign_chapter; do
-    grep -Eq "test .*::${name} \.\.\. ok" build/study-evidence/rust-tests.log || { echo "Missing D04 native test: $name" >&2; exit 1; }
+for name in study_precision_sweep_splits_and_undoes_as_one_edit study_whole_sweep_crosses_between_samples study_sweep_invalid_or_miss_preserves_model study_precision_sweep_removes_dot_and_preserves_miss study_epub_ink_is_layout_partitioned study_source_pin_rejects_foreign_chapter study_failed_save_blocks_navigation_until_retry study_checked_navigation_preserves_corrupt_destination study_repeated_quarantine_preserves_originals study_repeated_stale_reset_preserves_originals; do
+    grep -Eq "test .*::${name} \.\.\. ok" build/study-evidence/rust-tests.log || { echo "Missing mandatory D04/D05-A native test: $name" >&2; exit 1; }
 done
 cargo metadata --locked --format-version 1 > build/study-evidence/cargo-metadata.json
 bash scripts/check-licenses.sh
@@ -43,4 +43,4 @@ python3 study-tests/verify-learning-results.py app/build/test-results/testDebugU
 APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
 python3 "$ROOT/tools/verify-study-reader.py" "$APK"
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md .github/workflows/study-reader.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md .github/workflows/study-reader.yml

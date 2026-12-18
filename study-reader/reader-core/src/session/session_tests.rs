@@ -1259,6 +1259,41 @@ fn corrupt_landing_page_still_opens_and_quarantines() {
 
 // RR20-FR1: a failed autosave surfaces an error but must NOT lose the in-memory stroke (retryable).
 #[test]
+fn study_failed_save_blocks_navigation_until_retry() {
+    let store = Arc::new(FlakyStore::new(2));
+    let mut s = session(2, DeviceCapabilities::controllable_epd());
+    s.attach_ink_store(Arc::clone(&store) as Arc<dyn InkStore>)
+        .unwrap();
+    s.study_ink_bound = true;
+    s.ink_begin_stroke(Tool::Pen, InkColor::BLACK, 0.01, 0)
+        .unwrap();
+    s.ink_add_point(0.1, 0.1, 1.0, None, None, 0).unwrap();
+    assert!(s.ink_end_stroke().is_err());
+    assert!(s.study_on_gesture_checked(Gesture::NextPage).is_err());
+    assert_eq!(s.page, 0);
+    assert_eq!(s.ink_strokes().len(), 1);
+    s.study_on_gesture_checked(Gesture::NextPage).unwrap();
+    assert_eq!(s.page, 1);
+    assert_eq!(store.load_page(0).unwrap().strokes().len(), 1);
+}
+
+#[test]
+fn study_checked_navigation_preserves_corrupt_destination() {
+    let tmp = TempDir::new();
+    let doc = tmp.path.join("book.pdf");
+    let paths = SidecarPaths::for_document(&doc);
+    std::fs::create_dir_all(paths.annotations_dir()).unwrap();
+    let damaged = paths.page_file(1);
+    std::fs::write(&damaged, b"invalid ink").unwrap();
+    let mut s = session(2, DeviceCapabilities::controllable_epd());
+    s.attach_ink_store(fs_ink(&doc)).unwrap();
+    s.study_ink_bound = true;
+    assert!(s.study_jump_to_page_checked(1).is_err());
+    assert_eq!(s.page, 0);
+    assert_eq!(std::fs::read(damaged).unwrap(), b"invalid ink");
+}
+
+#[test]
 fn autosave_failure_surfaces_but_keeps_strokes_in_memory() {
     let mut s = session(1, DeviceCapabilities::controllable_epd());
     s.attach_ink_store(Arc::new(FailingStore)).unwrap();

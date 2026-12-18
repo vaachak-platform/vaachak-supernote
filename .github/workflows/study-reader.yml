@@ -38,7 +38,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
         with:
-          name: study-v2-d04-reader-qa-and-source
+          name: study-v2-d05-a-reader-qa-and-source
           path: |
             study-reader/app/build/outputs/apk/debug/*.apk
             study-reader/build/study-evidence/study-reader-corresponding-source.tar.gz
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: study-v2-d04-qualification
+          name: study-v2-d05-a-qualification
           path: |
             study-reader/build/study-evidence/*.log
             study-reader/build/study-evidence/*.txt
