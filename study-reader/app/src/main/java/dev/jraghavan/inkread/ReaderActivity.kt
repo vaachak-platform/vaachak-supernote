@@ -282,7 +282,12 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         override fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) = this@ReaderActivity.sendExcerpt(target, text, range)
         override fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean) =
             this@ReaderActivity.pageExcerpt(target, text, range, finish)
-        override fun clearPageExcerpt() { pageExcerptDraft.clear(); Toast.makeText(this@ReaderActivity, "Multi-page excerpt cleared", Toast.LENGTH_SHORT).show() }
+        override fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step) =
+            this@ReaderActivity.continuousPdf(target, range, step)
+        override fun clearPageExcerpt() {
+            pageExcerptDraft.clear(); continuousPdfDraft.clear()
+            Toast.makeText(this@ReaderActivity, "Multi-page excerpt cleared", Toast.LENGTH_SHORT).show()
+        }
         override val viewW get() = this@ReaderActivity.viewW
         override val viewH get() = this@ReaderActivity.viewH
         override val zoom get() = this@ReaderActivity.zoom
@@ -843,6 +848,35 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     private var sourceRangeHighlight: Pair<Int, List<SelBox>>? = null
     private val pageExcerptDraft = StudyPageExcerptDraft()
+    private val continuousPdfDraft = StudyContinuousPdfDraft()
+
+    private fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step) {
+        if (closingStudy || !lasso.valid(target)) return
+        if (!currentBookId.endsWith(".pdf") || reflowOn || displayPrefs.fit != 0 || displayPrefs.cropAuto ||
+            target.zoom != 1f || target.panX != 0f || target.panY != 0f) {
+            Toast.makeText(this, "Use the complete, uncropped PDF page at normal zoom.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val edition = currentBookId
+        engine.execute {
+            val whole = runCatching {
+                require(lasso.valid(target) && NativeBridge.nativeCurrentPage(target.handle) == target.page)
+                require(!reflowOn && displayPrefs.fit == 0 && !displayPrefs.cropAuto)
+                NativeBridge.nativeStudyFixedRange(target.handle, target.page, 0f, 0f, 1f, 1f, false)
+            }
+            runOnUiThread {
+                if (closingStudy || !lasso.valid(target) || currentBookId != edition || reflowOn ||
+                    displayPrefs.fit != 0 || displayPrefs.cropAuto) return@runOnUiThread
+                val result = whole.mapCatching { continuousPdfDraft.accept(step, target, edition, range, it) }
+                result.onSuccess { value ->
+                    if (value != null) sendExcerpt(target, value.first, value.second)
+                    else Toast.makeText(this, "${continuousPdfDraft.size} continuous page(s) captured. Turn to the next page.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(this, "Select to the page end to start, full intervening pages, and from the page start to finish. Pages must be adjacent; clear to restart.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
 
     private fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean) {
         if (closingStudy || !lasso.valid(target)) return
@@ -888,7 +922,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     .putExtra(StudyExcerpt.LOCATION, location)
             }
             runOnUiThread {
-                result.onSuccess { pageExcerptDraft.clear(); setResult(RESULT_OK, it); finish() }.onFailure {
+                result.onSuccess { pageExcerptDraft.clear(); continuousPdfDraft.clear(); setResult(RESULT_OK, it); finish() }.onFailure {
                     closingStudy = false; stylus.resumeCapture()
                     Toast.makeText(this, "Cannot return excerpt. Check source and saved ink.", Toast.LENGTH_LONG).show()
                 }

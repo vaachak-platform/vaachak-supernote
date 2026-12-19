@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
@@ -289,7 +290,18 @@ class StudyHomeActivity : Activity() {
     }
     internal fun fields(heading:String, specs:List<Pair<String,String>>, done:(List<String>)->Unit) {
         val c=column().apply{setPadding(dp(16),dp(8),dp(16),dp(8));isFocusableInTouchMode=true}
-        val edits=specs.map { (hint,value) -> EditText(this).apply{this.hint=hint;setText(value);textSize=20f;minHeight=dp(60);c.addView(this)} }
+        val edits = specs.map { (hint, value) ->
+            val edit = EditText(this).apply {
+                id = View.generateViewId(); this.hint = hint; setText(value)
+                textSize = if (extra) 24f else 20f; minHeight = dp(60); minWidth = dp(56)
+            }
+            c.addView(TextView(this).apply {
+                text = hint; textSize = if (extra) 22f else 18f; setTextColor(Color.BLACK)
+                labelFor = edit.id; setPadding(0, dp(8), 0, dp(4))
+            })
+            c.addView(edit)
+            edit
+        }
         val dialog=AlertDialog.Builder(this).setTitle(heading).setView(ScrollView(this).apply{addView(c)}).setNegativeButton("Cancel",null)
             .setPositiveButton("Save") { _,_->if(!busy && allowed()) done(edits.map{it.text.toString()}) }.create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); c.requestFocus();dialog.show()
@@ -314,33 +326,17 @@ class StudyHomeActivity : Activity() {
     }
     internal fun sourceButton(source:ReaderSourceAnchor?) {
         if (source == null) return
-        val label = when (source) {
-            is ReaderSourceAnchor.Pdf -> when {
-                source.glyphRange?.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) == true -> "Open selected pages"
-                source.glyphRange != null -> "Return to selected text"
-                source.exact -> "Return to source page"
-                else -> "Return to source publication"
-            }
-            is ReaderSourceAnchor.Epub -> when {
-                source.locator.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) -> "Open selected excerpts"
-                source.locator.startsWith("range:") -> "Return to selection start"
-                source.locator.startsWith("pin:") -> "Return to saved source position"
-                else -> "Return to source publication"
-            }
-        }
-        action(label) { openSource(source) }
+        action(StudySourceNavigation.destination(source).label) { openSource(source) }
     }
     internal fun openSource(source:ReaderSourceAnchor) {
-        val file=books.firstOrNull{it.name==source.edition.documentId}
-        if(file==null) message("Source publication unavailable") else {
-            val target=when(source){is ReaderSourceAnchor.Pdf->source.glyphRange ?: if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:") || it.startsWith("range:") || it.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX)}}
-            if (target?.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) == true) {
-                val segments = org.vaachak.study.core.PageExcerptLocator.decode(target, source is ReaderSourceAnchor.Pdf)
-                choose("Selected excerpts (original capture pages)", segments.map { "Page ${it.page.toLong() + 1}: ${it.text.replace('\n', ' ').take(80)}" }) { index ->
-                    open(file, segments[index].locator)
-                }
-            } else open(file,target)
-        }
+        val file = books.firstOrNull { it.name == source.edition.documentId }
+        if (file == null) { message("Source publication unavailable"); return }
+        val destination = StudySourceNavigation.destination(source)
+        if (destination.choices.isNotEmpty()) {
+            choose("Selected excerpts (original capture pages)", destination.choices.map { it.label }) { index ->
+                open(file, destination.choices[index].locator)
+            }
+        } else open(file, destination.locator)
     }
     internal fun unavailable(snapshot:LearningSnapshot):Set<java.util.UUID> = snapshot.entries.filter{ row -> sourceOf(row.content)?.let{ s -> books.none{it.name==s.edition.documentId} }==true }.map{it.id}.toSet()
     internal fun <T> work(block:()->T, cleanup:()->Unit = {}, done:(T)->Unit) {

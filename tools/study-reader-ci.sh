@@ -13,6 +13,9 @@ export CARGO_TARGET_DIR="$PWD/target"
 mkdir -p build/study-evidence
 javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyFiles.java study-tests/StudyFilesSmoke.java
 java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesSmoke build/study-evidence/notebook.pdf
+javac --release 8 -cp build/study-evidence -d build/study-evidence app/src/test/java/dev/jraghavan/inkread/StudyFilesR2Checks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesR2Checks | tee build/study-evidence/assurance-r2-publication-tests.txt
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r2-coverage.py 2>&1 | tee build/study-evidence/assurance-r2-coverage-tests.txt
 javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/WorkspaceArchive.java
 javac --release 21 -cp build/study-evidence -d build/study-evidence "$ROOT/tools/StudyRecoveryArchive.java" "$ROOT/tools/StudyRecoveryArchiveTest.java"
 java -cp build/study-evidence StudyRecoveryArchiveTest | tee build/study-evidence/recovery-archive-tests.txt
@@ -20,11 +23,16 @@ javac --release 21 -cp build/study-evidence -d build/study-evidence study-tests/
 java -cp build/study-evidence dev.jraghavan.inkread.StudyQualificationSmoke | tee build/study-evidence/host-benchmark.txt
 javac --release 21 -encoding UTF-8 -cp build/study-evidence -d build/study-evidence study-tests/StudyFinalCorpusSmoke.java
 java -cp build/study-evidence dev.jraghavan.inkread.StudyFinalCorpusSmoke | tee build/study-evidence/final-corpus.txt
+javac --release 21 -cp build/study-evidence -d build/study-evidence study-tests/StudyAssuranceCorpusSmoke.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyAssuranceCorpusSmoke reader-core/tests/fixtures | tee build/study-evidence/assurance-corpus.txt
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-pdfium.py 2>&1 | tee build/study-evidence/assurance-pdfium-tests.txt
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-qualify-reader.py 2>&1 | tee build/study-evidence/qualification-parser-tests.txt
 python3 "$ROOT/tools/study-reader-pdfium.py" host "$PWD/build/study-evidence/libpdfium.so"
 cp build/study-evidence/pdfium-notices/artifact.json build/study-evidence/host-pdfium-provenance.json
 export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/study-evidence/notebook.pdf"
 export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/study-evidence/libpdfium.so"
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-render-corpus.py "$PDFIUM_DYNAMIC_LIB_PATH" build/study-evidence/pdfium-notices/verified-release.tgz build/study-evidence/assurance-render-corpus.json reader-core/tests/fixtures/{minimal,links,outline}.pdf
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r2-render.py "$PDFIUM_DYNAMIC_LIB_PATH" build/study-evidence/pdfium-notices/verified-release.tgz build/study-evidence/assurance-r2-render.json reader-core/tests/fixtures/{minimal,links,outline}.pdf
 cargo fmt --all --check
 cargo clippy --locked --workspace --keep-going -- -D warnings
 cargo clippy --locked -p reader-core --features jni-bridge --keep-going -- -D warnings
@@ -52,6 +60,7 @@ mkdir -p "$DEST"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libreader.so" "$DEST/"
 python3 "$ROOT/tools/study-reader-pdfium.py" android "$DEST/libpdfium.so"
 mv "$DEST/pdfium-notices" build/study-evidence/android-pdfium-notices
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r2-pdfium.py build/study-evidence/pdfium-notices/verified-release.tgz build/study-evidence/android-pdfium-notices/verified-release.tgz build/study-evidence/assurance-r2-pdfium.json
 "$TC/llvm-readelf" -h -d --dyn-syms "$DEST/libreader.so" > build/study-evidence/reader-elf.txt
 grep -q 'AArch64' build/study-evidence/reader-elf.txt
 for symbol in nativeHello nativeStudyEraseSweep nativeStudyPagePin nativeStudyJumpPin nativeLineSpanPins nativeStudyFixedRange nativeStudyRestoreFixedRange nativeStudyRestoreReflowRange; do
@@ -61,10 +70,14 @@ done
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:koverXmlReportDebug --console=plain --no-configuration-cache
 python3 study-tests/verify-learning-results.py app/build/test-results/testDebugUnitTest | tee build/study-evidence/learning-tests.txt
 APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
-python3 "$ROOT/tools/verify-study-reader.py" "$APK"
+python3 "$ROOT/tools/verify-study-reader.py" "$APK" build/study-evidence/android-pdfium-notices/verified-release.tgz
 # Mandatory dedicated reader coverage and all-feature registry dependency audit.
 python3 study-tests/qualify-reader.py app/build/reports/kover/reportDebug.xml Cargo.lock build/study-evidence/cargo-metadata.json build/study-evidence/d07-reader-qualification.json
 python3 study-tests/closure-metrics.py patch app/build/reports/kover/reportDebug.xml build/study-evidence/closure-jvm-patch.json
 python3 study-tests/closure-metrics.py final-patch app/build/reports/kover/reportDebug.xml build/study-evidence/final-jvm-patch.json
+python3 study-tests/closure-metrics.py assurance-patch app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-jvm-patch.json
+python3 study-tests/closure-metrics.py assurance-r1-patch app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-jvm-patch.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r1-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r2-coverage.py jvm app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r2-coverage.json
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_D07_ASSURANCE_R2.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
