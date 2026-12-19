@@ -18,8 +18,8 @@ public final class StudyFiles {
     private static final byte[] EPUB = "application/epub+zip".getBytes(StandardCharsets.US_ASCII);
 
     public static synchronized File admit(File directory, InputStream source) throws IOException {
-        Files.createDirectories(directory.toPath());
-        Path temporary = Files.createTempFile(directory.toPath(), ".incoming-", ".part");
+        Path root = privateDirectory(directory);
+        Path temporary = Files.createTempFile(root, ".incoming-", ".part");
         try {
             MessageDigest digest = sha256();
             long total = 0;
@@ -37,10 +37,9 @@ public final class StudyFiles {
             }
             String extension = type(temporary.toFile());
             String id = hex(digest.digest());
-            Path destination = directory.toPath().resolve(id + extension);
-            if (Files.exists(destination)) {
-                if (!Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS) ||
-                    !id.equals(hash(destination.toFile()))) throw new IOException("Existing edition is inconsistent");
+            Path destination = root.resolve(id + extension);
+            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                verifyEdition(destination.toFile());
             } else {
                 // Private same-filesystem temporary file; single process serializes all admissions.
                 Files.move(temporary, destination);
@@ -49,6 +48,16 @@ public final class StudyFiles {
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    // The workspace owns this directory. Reject an existing leaf link rather than following it.
+    // This does not claim protection from hostile concurrent changes to parent directories.
+    private static Path privateDirectory(File directory) throws IOException {
+        Path root = directory.toPath();
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) Files.createDirectories(root);
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Private publication directory required");
+        return root;
     }
 
     /** Validate an existing immutable edition without importing, renaming or opening a sidecar. */
@@ -65,9 +74,13 @@ public final class StudyFiles {
 
     private static String hash(File file) throws IOException {
         MessageDigest digest = sha256();
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] buffer = new byte[65536]; int count;
-            while ((count = in.read(buffer)) != -1) digest.update(buffer, 0, count);
+        try (InputStream in = Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            byte[] buffer = new byte[65536]; int count; long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                if (count == 0 || (total += count) > MAX_BYTES)
+                    throw new IOException("Invalid publication stream length");
+                digest.update(buffer, 0, count);
+            }
         }
         return hex(digest.digest());
     }
@@ -145,9 +158,9 @@ public final class StudyFiles {
 
     /** A fixed-page notebook using a fresh identity; PDFium renders it, native ink remains editable. */
     public static File createNotebook(File directory, int pages) throws IOException {
-        Files.createDirectories(directory.toPath());
-        Path destination = directory.toPath().resolve("notebook-" + UUID.randomUUID() + ".pdf");
-        Path temporary = Files.createTempFile(directory.toPath(), ".notebook-", ".part");
+        Path root = privateDirectory(directory);
+        Path destination = root.resolve("notebook-" + UUID.randomUUID() + ".pdf");
+        Path temporary = Files.createTempFile(root, ".notebook-", ".part");
         try {
             byte[] pdf = notebookPdf(pages);
             try (FileOutputStream out = new FileOutputStream(temporary.toFile())) {

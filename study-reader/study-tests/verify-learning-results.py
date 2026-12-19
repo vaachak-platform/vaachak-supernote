@@ -14,6 +14,7 @@ EXPECTED = {
     'dev.jraghavan.inkread.StudyPageExcerptTest': 6,
     'dev.jraghavan.inkread.StudyAssuranceTest': 5,
     'dev.jraghavan.inkread.StudyContinuousPdfTest': 4,
+    'dev.jraghavan.inkread.StudyFilesR2Test': 5,
 }
 root = Path(sys.argv[1])
 total = 0
