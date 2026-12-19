@@ -97,6 +97,7 @@ jobs:
           python3 study-tests/final-notice-provenance.py build/closure-assurance/closure-assurance.json build/closure-assurance/cargo-metadata.json build/closure-assurance/final-notice-provenance.json || result=1
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-notices.py 2>&1 | tee build/closure-assurance/upstream-notice-tests.log || result=1
           python3 study-tests/assurance-notices.py build/closure-assurance/final-notice-provenance.json build/closure-assurance || result=1
+          python3 study-tests/assurance-notice-draft.py build/closure-assurance || result=1
           exit "$result"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
@@ -175,6 +176,8 @@ jobs:
           python3 study-tests/closure-metrics.py patch app/build/reports/kover/reportDebug.xml build/closure-jvm/patch-coverage.json || result=1
           python3 study-tests/closure-metrics.py final-patch app/build/reports/kover/reportDebug.xml build/closure-jvm/final-patch-coverage.json || result=1
           python3 study-tests/closure-metrics.py assurance-patch app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-patch-coverage.json || result=1
+          python3 study-tests/closure-metrics.py assurance-r1-patch app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r1-patch-coverage.json || result=1
+          PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r1-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r1-coverage.json || result=1
           exit "$result"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()

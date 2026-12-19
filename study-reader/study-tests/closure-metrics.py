@@ -11,6 +11,7 @@ from pathlib import Path
 BASE = '095f3453dff4c7922b4ffd0cfe185b465d38d418'
 FINAL_BASE = '7293084210ee1cbe670c113d049adda3873b9d67'
 ASSURANCE_BASE = '5f4a9e7a0ba5e65101da211885a3d281e9a7b649'
+ASSURANCE_R1_BASE = 'a10a27a7a84e1c0cb5dcc1571d1aa0e8e1403c5b'
 FIXTURES = {'epub-sample', 'epub-styled', 'epub-illustrated', 'pdf-minimal', 'pdf-links', 'pdf-outline'}
 
 
@@ -70,8 +71,8 @@ if __name__ == '__main__':
     mode, source, dest = sys.argv[1:]
     if mode == 'corpus':
         report = corpus(Path(source).read_text())
-    elif mode in ('patch', 'final-patch', 'assurance-patch'):
-        baseline = {'patch': BASE, 'final-patch': FINAL_BASE, 'assurance-patch': ASSURANCE_BASE}[mode]
+    elif mode in ('patch', 'final-patch', 'assurance-patch', 'assurance-r1-patch'):
+        baseline = {'patch': BASE, 'final-patch': FINAL_BASE, 'assurance-patch': ASSURANCE_BASE, 'assurance-r1-patch': ASSURANCE_R1_BASE}[mode]
         diff = subprocess.check_output(['git', 'diff', '--unified=0', baseline, 'HEAD', '--', 'app/src/main'], text=True)
         report = patch(source, diff, baseline)
     else:

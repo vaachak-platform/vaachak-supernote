@@ -42,6 +42,7 @@ internal class LassoController(private val host: Host) {
         fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?)
         fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean)
         fun clearPageExcerpt()
+        fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step)
 
         /** View geometry (the zoom/pan model stays in the shell). */
         val viewW: Int
@@ -427,8 +428,11 @@ internal class LassoController(private val host: Host) {
         // catch (more than one line box) offers only Copy + Highlight.
         val basic = if (sel.boxes.size > 1) listOf("Copy", "Highlight", "Create flashcard")
         else listOf("Define", "Copy", "Highlight", "Create flashcard")
-        val items = (basic + (if (range != null) listOf("Add selected page to excerpt", "Finish multi-page flashcard", "Clear multi-page excerpt")
-            else listOf("Clear multi-page excerpt"))).toTypedArray()
+        val fragments = if (range != null) listOf("Add selected page to excerpt", "Finish multi-page flashcard") else emptyList()
+        val continuous = if (range?.startsWith("pdf-glyph-v1:") == true) listOf(
+            "Start continuous PDF excerpt (to page end)", "Include whole intervening PDF page",
+            "Finish continuous PDF excerpt (from page start)") else emptyList()
+        val items = (basic + fragments + continuous + "Clear multi-page excerpt").toTypedArray()
         textDialog?.dismiss()
         textDialog = AlertDialog.Builder(activity, R.style.InkDialog)
             .setTitle(if (snippet.length > 42) snippet.take(42) + "…" else snippet)
@@ -441,6 +445,9 @@ internal class LassoController(private val host: Host) {
                     "Create flashcard" -> host.sendExcerpt(captured, sel.text, range)
                     "Add selected page to excerpt" -> host.pageExcerpt(captured, sel.text, range, false)
                     "Finish multi-page flashcard" -> host.pageExcerpt(captured, sel.text, range, true)
+                    "Start continuous PDF excerpt (to page end)" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.START)
+                    "Include whole intervening PDF page" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.INTERVENING)
+                    "Finish continuous PDF excerpt (from page start)" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.FINISH)
                     "Clear multi-page excerpt" -> host.clearPageExcerpt()
                 }
             }

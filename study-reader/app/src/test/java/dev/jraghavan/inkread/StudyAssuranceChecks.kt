@@ -78,8 +78,23 @@ internal object StudyAssuranceChecks {
         refused { ProtectedSnapshot.openDevice(sealed.copyOf(sealed.size - 1), key) }
         refused { ProtectedSnapshot.openDevice(sealed + 0.toByte(), key) }
     }
+    fun directoryPublicationBoundaries() = withDir { dir ->
+        val real = File(dir, "real").apply { mkdir() }
+        val link = File(dir, "directory-link")
+        Files.createSymbolicLink(link.toPath(), real.toPath())
+        refused { StudyDurableFiles.ensureDirectory(link) }
+        val stage = File(real, "stage").apply { writeText("original") }
+        refused { StudyDurableFiles.publish(File(link, "stage").toPath(), File(link, "output").toPath(), false) }
+        check(stage.readText() == "original" && !File(real, "output").exists())
+        val stagedDir = File(dir, "restore-stage").apply { mkdir() }
+        File(stagedDir, "data").writeText("recovered")
+        val dest = File(dir, "restored")
+        StudyDurableFiles.publish(stagedDir.toPath(), dest.toPath(), false)
+        check(!stagedDir.exists() && File(dest, "data").readText() == "recovered")
+        refused { StudyDurableFiles.publish(stage.toPath(), File(real, "stage").toPath(), false) }
+    }
     @JvmStatic fun main(args: Array<String>) {
-        listOf(::sourceNavigation, ::refuseSnapshotLinks, ::refusePublishLinks, ::authenticatedBoundaries).forEach {
+        listOf(::sourceNavigation, ::refuseSnapshotLinks, ::refusePublishLinks, ::authenticatedBoundaries, ::directoryPublicationBoundaries).forEach {
             it(); println("PASS: ${it.name}")
         }
     }

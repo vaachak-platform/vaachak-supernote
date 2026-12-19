@@ -28,6 +28,7 @@ python3 "$ROOT/tools/study-reader-pdfium.py" host "$PWD/build/study-evidence/lib
 cp build/study-evidence/pdfium-notices/artifact.json build/study-evidence/host-pdfium-provenance.json
 export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/study-evidence/notebook.pdf"
 export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/study-evidence/libpdfium.so"
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-render-corpus.py "$PDFIUM_DYNAMIC_LIB_PATH" build/study-evidence/pdfium-notices/verified-release.tgz build/study-evidence/assurance-render-corpus.json reader-core/tests/fixtures/{minimal,links,outline}.pdf
 cargo fmt --all --check
 cargo clippy --locked --workspace --keep-going -- -D warnings
 cargo clippy --locked -p reader-core --features jni-bridge --keep-going -- -D warnings
@@ -70,5 +71,7 @@ python3 study-tests/qualify-reader.py app/build/reports/kover/reportDebug.xml Ca
 python3 study-tests/closure-metrics.py patch app/build/reports/kover/reportDebug.xml build/study-evidence/closure-jvm-patch.json
 python3 study-tests/closure-metrics.py final-patch app/build/reports/kover/reportDebug.xml build/study-evidence/final-jvm-patch.json
 python3 study-tests/closure-metrics.py assurance-patch app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-jvm-patch.json
+python3 study-tests/closure-metrics.py assurance-r1-patch app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-jvm-patch.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r1-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-coverage.json
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml

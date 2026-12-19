@@ -7,5 +7,6 @@ class StudyAssuranceTest {
     @Test fun sourceNavigation() = StudyAssuranceChecks.sourceNavigation()
     @Test fun refuseSnapshotLinks() = StudyAssuranceChecks.refuseSnapshotLinks()
     @Test fun refusePublishLinks() = StudyAssuranceChecks.refusePublishLinks()
+    @Test fun directoryPublicationBoundaries() = StudyAssuranceChecks.directoryPublicationBoundaries()
     @Test fun authenticatedBoundaries() = StudyAssuranceChecks.authenticatedBoundaries()
 }

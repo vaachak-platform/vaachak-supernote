@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
@@ -289,7 +290,18 @@ class StudyHomeActivity : Activity() {
     }
     internal fun fields(heading:String, specs:List<Pair<String,String>>, done:(List<String>)->Unit) {
         val c=column().apply{setPadding(dp(16),dp(8),dp(16),dp(8));isFocusableInTouchMode=true}
-        val edits=specs.map { (hint,value) -> EditText(this).apply{this.hint=hint;setText(value);textSize=20f;minHeight=dp(60);c.addView(this)} }
+        val edits = specs.map { (hint, value) ->
+            val edit = EditText(this).apply {
+                id = View.generateViewId(); this.hint = hint; setText(value)
+                textSize = if (extra) 24f else 20f; minHeight = dp(60); minWidth = dp(56)
+            }
+            c.addView(TextView(this).apply {
+                text = hint; textSize = if (extra) 22f else 18f; setTextColor(Color.BLACK)
+                labelFor = edit.id; setPadding(0, dp(8), 0, dp(4))
+            })
+            c.addView(edit)
+            edit
+        }
         val dialog=AlertDialog.Builder(this).setTitle(heading).setView(ScrollView(this).apply{addView(c)}).setNegativeButton("Cancel",null)
             .setPositiveButton("Save") { _,_->if(!busy && allowed()) done(edits.map{it.text.toString()}) }.create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN); c.requestFocus();dialog.show()
