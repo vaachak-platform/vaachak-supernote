@@ -129,7 +129,12 @@ object NativeBridge {
      * Render the current page into [directBuffer] — a DIRECT [ByteBuffer] of exactly
      * `width*height*4` bytes (RGBA). The core borrows it for the call only (Amendment 5).
      */
-    external fun nativeRenderPage(handle: Long, directBuffer: ByteBuffer)
+    private external fun nativeRenderPage(handle: Long, directBuffer: ByteBuffer)
+
+    fun renderPage(handle: Long, directBuffer: ByteBuffer) {
+        StudyRenderBuffer.requireWritable(directBuffer)
+        nativeRenderPage(handle, directBuffer)
+    }
 
     /**
      * Apply a navigation gesture (code per [Gesture]); returns the encoded RefreshCommand

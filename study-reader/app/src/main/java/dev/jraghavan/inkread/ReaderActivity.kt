@@ -280,6 +280,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         override val currentPage get() = this@ReaderActivity.currentPage
         override fun selectionTarget() = this@ReaderActivity.selectionTarget()
         override fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) = this@ReaderActivity.sendExcerpt(target, text, range)
+        override fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean) =
+            this@ReaderActivity.pageExcerpt(target, text, range, finish)
+        override fun clearPageExcerpt() { pageExcerptDraft.clear(); Toast.makeText(this@ReaderActivity, "Multi-page excerpt cleared", Toast.LENGTH_SHORT).show() }
         override val viewW get() = this@ReaderActivity.viewW
         override val viewH get() = this@ReaderActivity.viewH
         override val zoom get() = this@ReaderActivity.zoom
@@ -839,6 +842,22 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         viewW, viewH, zoom, panX, panY, tool.name, 0L)
 
     private var sourceRangeHighlight: Pair<Int, List<SelBox>>? = null
+    private val pageExcerptDraft = StudyPageExcerptDraft()
+
+    private fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean) {
+        if (closingStudy || !lasso.valid(target)) return
+        val result = runCatching {
+            requireNotNull(range)
+            if (finish) {
+                val (combined, locator) = pageExcerptDraft.finish(target, currentBookId, text, range)
+                sendExcerpt(target, combined, locator)
+            } else {
+                pageExcerptDraft.add(target, currentBookId, text, range)
+                Toast.makeText(this, "${pageExcerptDraft.size} selected page(s). Turn to the next page and select text.", Toast.LENGTH_LONG).show()
+            }
+        }
+        if (result.isFailure) Toast.makeText(this, "Select adjacent pages in the same view; clear the excerpt to restart.", Toast.LENGTH_LONG).show()
+    }
 
     private fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) {
         if (closingStudy || !lasso.valid(target)) return
@@ -853,9 +872,12 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             val result = runCatching {
                 require(lasso.valid(target) && NativeBridge.nativeCurrentPage(target.handle) == target.page)
                 val id = currentBookId
+                if (range?.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) == true) {
+                    require(!id.endsWith(".pdf") || !reflowOn)
+                }
                 val location = when {
-                    id.endsWith(".pdf") && !reflowOn -> range?.takeIf { it.startsWith("pdf-glyph-v1:") } ?: "pdf-page:${target.page}"
-                    id.endsWith(".epub") -> range?.takeIf { it.startsWith("range:") } ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
+                    id.endsWith(".pdf") && !reflowOn -> range?.takeIf { it.startsWith("pdf-glyph-v1:") || it.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) } ?: "pdf-page:${target.page}"
+                    id.endsWith(".epub") -> range?.takeIf { it.startsWith("range:") || it.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) } ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
                     else -> error("Unsupported source")
                 }
                 val excerpt = StudyExcerpt.create(text, id, location)
@@ -866,7 +888,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     .putExtra(StudyExcerpt.LOCATION, location)
             }
             runOnUiThread {
-                result.onSuccess { setResult(RESULT_OK, it); finish() }.onFailure {
+                result.onSuccess { pageExcerptDraft.clear(); setResult(RESULT_OK, it); finish() }.onFailure {
                     closingStudy = false; stylus.resumeCapture()
                     Toast.makeText(this, "Cannot return excerpt. Check source and saved ink.", Toast.LENGTH_LONG).show()
                 }
@@ -1348,7 +1370,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // the e-ink budget is surfaced at I-level so slowness shows up without a debug build.
         try {
             buf.clear()
-            NativeBridge.nativeRenderPage(handle, buf)
+            NativeBridge.renderPage(handle, buf)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Page render failed")
             return

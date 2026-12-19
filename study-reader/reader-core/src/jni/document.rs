@@ -327,17 +327,22 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeRenderPage<
 
         let addr = env.get_direct_buffer_address(&buffer)?;
         let cap = env.get_direct_buffer_capacity(&buffer)?;
-        if addr.is_null() {
+        let (w, h) = session_dims(session);
+        let expected = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|pixels| pixels.checked_mul(4));
+        if addr.is_null() || cap == 0 || cap > isize::MAX as usize || expected != Some(cap) {
             return Err(throw(
                 env,
-                &CoreError::BufferMismatch("render buffer is not a direct ByteBuffer".into()),
+                &CoreError::BufferMismatch(
+                    "render buffer is not a correctly sized direct ByteBuffer".into(),
+                ),
             ));
         }
         // SAFETY: `addr`/`cap` describe the direct buffer's contiguous memory, valid for the
         // duration of this JNI call; we form a slice over exactly `cap` bytes and drop the
         // PixelBuffer before returning (Amendment 5). The shell must not mutate it concurrently.
         let slice = unsafe { std::slice::from_raw_parts_mut(addr, cap) };
-        let (w, h) = session_dims(session);
         let mut pb = PixelBuffer::from_rgba(slice, w, h).map_err(|e| throw(env, &e))?;
         session
             .render_current(&mut pb)

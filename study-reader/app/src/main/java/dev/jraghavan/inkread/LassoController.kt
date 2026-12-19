@@ -40,6 +40,8 @@ internal class LassoController(private val host: Host) {
         fun selectionTarget(): StudySelectionTarget
 
         fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?)
+        fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean)
+        fun clearPageExcerpt()
 
         /** View geometry (the zoom/pan model stays in the shell). */
         val viewW: Int
@@ -423,8 +425,10 @@ internal class LassoController(private val host: Host) {
         val snippet = sel.text.trim().replace(Regex("\\s+"), " ")
         // Define is a per-word action — it makes no sense for a multi-line selection, so a multi-line
         // catch (more than one line box) offers only Copy + Highlight.
-        val items = if (sel.boxes.size > 1) arrayOf("Copy", "Highlight", "Create flashcard")
-        else arrayOf("Define", "Copy", "Highlight", "Create flashcard")
+        val basic = if (sel.boxes.size > 1) listOf("Copy", "Highlight", "Create flashcard")
+        else listOf("Define", "Copy", "Highlight", "Create flashcard")
+        val items = (basic + (if (range != null) listOf("Add selected page to excerpt", "Finish multi-page flashcard", "Clear multi-page excerpt")
+            else listOf("Clear multi-page excerpt"))).toTypedArray()
         textDialog?.dismiss()
         textDialog = AlertDialog.Builder(activity, R.style.InkDialog)
             .setTitle(if (snippet.length > 42) snippet.take(42) + "…" else snippet)
@@ -435,6 +439,9 @@ internal class LassoController(private val host: Host) {
                     "Copy" -> copyTextToClipboard(sel.text)
                     "Highlight" -> host.engineExecute { if (validOnEngine(captured)) highlightTextBoxes(sel) }
                     "Create flashcard" -> host.sendExcerpt(captured, sel.text, range)
+                    "Add selected page to excerpt" -> host.pageExcerpt(captured, sel.text, range, false)
+                    "Finish multi-page flashcard" -> host.pageExcerpt(captured, sel.text, range, true)
+                    "Clear multi-page excerpt" -> host.clearPageExcerpt()
                 }
             }
             // Any dismissal (action chosen or cancelled) clears the box overlay; a Highlight redraws

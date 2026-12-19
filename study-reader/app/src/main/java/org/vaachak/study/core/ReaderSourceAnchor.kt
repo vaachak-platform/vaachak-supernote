@@ -15,12 +15,14 @@ sealed interface ReaderSourceAnchor {
                    val glyphRange: String? = null) : ReaderSourceAnchor {
         init {
             require(page >= 0 && edition.documentId.endsWith(".pdf"))
-            require(glyphRange == null || (exact && PdfGlyphLocator.page(glyphRange) == page))
+            require(glyphRange == null || (exact && if (glyphRange.startsWith(PageExcerptLocator.PREFIX))
+                PageExcerptLocator.decode(glyphRange, true).first().page == page else PdfGlyphLocator.page(glyphRange) == page))
         }
     }
     data class Epub(override val edition: ReaderEdition, val locator: String) : ReaderSourceAnchor {
         init { require(edition.documentId.endsWith(".epub"))
-            require(locator == "document" || ((locator.startsWith("pin:") && locator.length in 5..8192) ||
+            if (locator.startsWith(PageExcerptLocator.PREFIX)) PageExcerptLocator.decode(locator, false)
+            else require(locator == "document" || ((locator.startsWith("pin:") && locator.length in 5..8192) ||
                 (locator.startsWith("range:") && locator.length in 7..8192))) }
     }
 }

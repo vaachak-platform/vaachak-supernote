@@ -2,6 +2,7 @@
 package org.vaachak.study.core.vault
 import org.vaachak.study.core.ReaderEdition
 import org.vaachak.study.core.PdfGlyphLocator
+import org.vaachak.study.core.PageExcerptLocator
 import org.vaachak.study.core.ReaderSourceAnchor
 
 /** D03 wire format is isolated from the Android vault format. No legacy import. */
@@ -12,7 +13,9 @@ internal object VaultNoteAnchors {
     }
     fun decode(edition: ReaderEdition, value: String): ReaderSourceAnchor =
         if (edition.documentId.endsWith(".pdf")) {
-            if (value.startsWith("pdf-glyph-v1:")) {
+            if (value.startsWith(PageExcerptLocator.PREFIX)) {
+                ReaderSourceAnchor.Pdf(edition, PageExcerptLocator.decode(value, true).first().page, true, value)
+            } else if (value.startsWith("pdf-glyph-v1:")) {
                 ReaderSourceAnchor.Pdf(edition, PdfGlyphLocator.page(value), true, value)
             } else {
                 val exact = value.startsWith("pdf-page:")

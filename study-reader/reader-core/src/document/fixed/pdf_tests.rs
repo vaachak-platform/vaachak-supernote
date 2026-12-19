@@ -927,3 +927,45 @@ fn study_pdf_corpus_repeat_render() {
         }
     }
 }
+
+#[test]
+fn study_pdf_export_callback_rejects_invalid_blocks() {
+    let mut out = Vec::new();
+    let mut writer = VecFileWriter {
+        inner: FPDF_FILEWRITE {
+            version: 1,
+            WriteBlock: Some(vec_write_block),
+        },
+        buf: &mut out,
+        failed: false,
+    };
+    let ptr = std::ptr::addr_of_mut!(writer).cast::<FPDF_FILEWRITE>();
+    let bytes = [1u8, 2, 3];
+    // Only valid memory is read. Invalid cases must fail before touching data.
+    unsafe {
+        assert_eq!(
+            vec_write_block(std::ptr::null_mut(), std::ptr::null(), 0),
+            0
+        );
+        assert_eq!(vec_write_block(ptr, std::ptr::null(), 0), 1);
+        assert_eq!(vec_write_block(ptr, bytes.as_ptr().cast(), 3), 1);
+        assert_eq!(vec_write_block(ptr, std::ptr::null(), 1), 0);
+        assert_eq!(vec_write_block(ptr, bytes.as_ptr().cast(), 3), 0);
+    }
+    assert!(writer.failed);
+    assert_eq!(out, bytes);
+    let mut writer = VecFileWriter {
+        inner: FPDF_FILEWRITE {
+            version: 1,
+            WriteBlock: Some(vec_write_block),
+        },
+        buf: &mut out,
+        failed: false,
+    };
+    let ptr = std::ptr::addr_of_mut!(writer).cast::<FPDF_FILEWRITE>();
+    unsafe {
+        assert_eq!(vec_write_block(ptr, bytes.as_ptr().cast(), 268_435_457), 0);
+    }
+    assert!(writer.failed);
+    assert_eq!(out, bytes);
+}
