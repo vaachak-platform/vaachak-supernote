@@ -188,7 +188,8 @@ fn catalog_entry(entry: Entry) -> CatalogEntry {
         author: entry
             .authors
             .iter()
-            .map(|p| p.name.trim())
+            .filter_map(|p| p.name.as_deref())
+            .map(str::trim)
             .filter(|n| !n.is_empty())
             .collect::<Vec<_>>()
             .join(", "),
@@ -201,7 +202,7 @@ fn catalog_entry(entry: Entry) -> CatalogEntry {
         published: entry
             .published
             .or(entry.updated)
-            .map(|d| d.format("%d %b %Y").to_string())
+            .map(|d| d.timestamp().strftime("%d %b %Y").to_string())
             .unwrap_or_default(),
         // A navigation entry's destination: the catalog link if it is marked as one, else the
         // entry's first link — some servers omit the profile marker on a plain alternate link.

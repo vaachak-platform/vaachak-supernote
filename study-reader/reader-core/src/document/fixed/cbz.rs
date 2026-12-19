@@ -41,12 +41,18 @@ impl CbzBackend {
     pub fn open(bytes: Vec<u8>) -> CoreResult<Self> {
         let mut archive = ZipArchive::new(Cursor::new(&bytes))
             .map_err(|e| CoreError::CorruptDocument(format!("cbz: not a valid zip: {e}")))?;
+        archive.validate_header_consistency().map_err(|e| {
+            CoreError::CorruptDocument(format!("cbz: inconsistent zip headers: {e}"))
+        })?;
         let mut entries: Vec<String> = Vec::new();
         for i in 0..archive.len() {
             let file = archive
                 .by_index(i)
                 .map_err(|e| CoreError::CorruptDocument(format!("cbz entry {i}: {e}")))?;
-            let name = file.name().to_string();
+            let name = file
+                .name()
+                .map_err(|e| CoreError::CorruptDocument(format!("cbz entry {i}: {e}")))?
+                .into_owned();
             if is_page_image(&name) {
                 entries.push(name);
             }

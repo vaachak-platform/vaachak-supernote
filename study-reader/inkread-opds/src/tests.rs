@@ -77,6 +77,20 @@ fn acquisition_entry_is_classified_and_ranked() {
 }
 
 #[test]
+fn study_opds_author_without_name_is_safe() {
+    let mut feed = feed_rs::parser::parse(ACQUISITION_FEED.as_bytes()).unwrap();
+    let mut entry = feed.entries.remove(0);
+    entry.authors[0].name = None;
+    assert_eq!(catalog_entry(entry).author, "");
+}
+
+#[test]
+fn study_jiff_opds_retains_utc_date() {
+    let feed = ACQUISITION_FEED.replace("1969-03-01T00:00:00+00:00", "2026-06-25T23:30:00-05:00");
+    assert_eq!(parse_catalog(&feed).entries[0].published, "26 Jun 2026");
+}
+
+#[test]
 fn thumbnail_is_preferred_over_the_full_cover() {
     let book = &parse_catalog(ACQUISITION_FEED).entries[0];
     assert_eq!(

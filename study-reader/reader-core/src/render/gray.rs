@@ -59,7 +59,8 @@ pub fn to_grayscale(buf: &mut PixelBuffer<'_>, mode: DitherMode, levels: u16) {
     let width = buf.width() as usize;
     let bytes = buf.bytes_mut();
 
-    for (i, px) in bytes.chunks_exact_mut(BYTES_PER_PIXEL).enumerate() {
+    let (pixels, _) = bytes.as_chunks_mut::<BYTES_PER_PIXEL>();
+    for (i, px) in pixels.iter_mut().enumerate() {
         let r = px[order.r];
         let g = px[order.g];
         let b = px[order.b];
@@ -134,7 +135,7 @@ fn floyd_steinberg(buf: &mut PixelBuffer<'_>, levels: u16) {
 pub fn invert_in_place(buf: &mut PixelBuffer<'_>) {
     let order: ChannelOrder = CHANNEL_ORDER;
     let bytes = buf.bytes_mut();
-    for px in bytes.chunks_exact_mut(BYTES_PER_PIXEL) {
+    for px in bytes.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
         px[order.r] = 255 - px[order.r];
         px[order.g] = 255 - px[order.g];
         px[order.b] = 255 - px[order.b];

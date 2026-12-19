@@ -61,7 +61,7 @@ pub fn parse_feed(xml: &str) -> ParsedFeed {
             published: e
                 .published
                 .or(e.updated)
-                .map(|d| d.format("%d %b %Y").to_string()),
+                .map(|d| d.timestamp().strftime("%d %b %Y").to_string()),
             // Same double-decode as the title: a summary goes on the contents page, so a stray
             // "&#8217;" would be read by a person. Markup is left alone here and stripped where the
             // excerpt is built — many feeds put a whole HTML paragraph in `description`.
@@ -146,6 +146,17 @@ mod tests {
         assert_eq!(items[0].title, "Hello World");
         assert_eq!(items[0].url, "https://x.test/a");
         assert_eq!(items[0].published.as_deref(), Some("25 Jun 2026"));
+    }
+
+    #[test]
+    fn study_jiff_daily_retains_utc_date() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>T</title>
+        <link href="https://x.test/a"/><updated>2026-06-25T23:30:00-05:00</updated>
+        </entry></feed>"#;
+        assert_eq!(
+            parse_feed(xml).items[0].published.as_deref(),
+            Some("26 Jun 2026")
+        );
     }
 
     #[test]

@@ -816,7 +816,6 @@ fn band_run(blocks: &[Block]) -> Option<usize> {
 /// original block, and `cursor` threads the chapter-relative char offset (ADR-INKREAD-0012). Returns
 /// the column pages and whether the whole body was laid within `max_pages`.
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 fn lay_body_columns(
     body: &[Block],
     opts: &LayoutOpts,

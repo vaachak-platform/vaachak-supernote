@@ -1149,6 +1149,17 @@ impl Document for EpubBackend {
         Some(EpubBackend::pin_to_page(self, pin))
     }
 
+    fn line_span_pins(
+        &self,
+        page: usize,
+        start: (f32, f32),
+        end: (f32, f32),
+    ) -> Option<(PinPosition, PinPosition)> {
+        let (first, last) = text_select::anchored_line_span(&self.page_chars(page), start, end)?;
+        let chapter = self.chapter_of(page);
+        Some((self.pin_at(chapter, first), self.pin_at(chapter, last)))
+    }
+
     fn selection_pins(&self, page: usize, rect: NormRect) -> Option<(PinPosition, PinPosition)> {
         EpubBackend::selection_pins(self, page, rect)
     }
@@ -1279,7 +1290,8 @@ pub(crate) fn reset_layout_passes() {
 /// how a style measures. Both invalidate a stored index. A change to run styling has to bump this
 /// by hand.
 fn layout_key(opts: &LayoutOpts, font_id: usize, chapters: usize) -> String {
-    format!("v9|{:016x}|{font_id}|{chapters}", opts.layout_digest())
+    // v10: Fontations metrics/rasterization and hypher may change layout.
+    format!("v10|{:016x}|{font_id}|{chapters}", opts.layout_digest())
 }
 
 /// A materialized chapter: the pages laid out so far, and whether that is all of them (#186).

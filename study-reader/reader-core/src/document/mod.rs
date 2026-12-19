@@ -637,6 +637,16 @@ pub trait Document {
         None
     }
 
+    /// Source endpoint pair for the actual line-span query. Fixed layouts return none.
+    fn line_span_pins(
+        &self,
+        _page: usize,
+        _start: (f32, f32),
+        _end: (f32, f32),
+    ) -> Option<(crate::position::PinPosition, crate::position::PinPosition)> {
+        None
+    }
+
     /// Prefetch hint (RR4-FR7): the core may call this after rendering the current page so a
     /// backend can warm an internal handle for the likely-next page, making a page turn blit a
     /// ready buffer. Default: a no-op (backends opt in). Must never panic on a bad index.

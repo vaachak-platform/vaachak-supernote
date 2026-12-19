@@ -14,7 +14,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # deliberately, with a note in LICENSES-3RDPARTY.md.
 ALLOWLIST="MIT Apache-2.0 BSD-3-Clause BSD-2-Clause ISC Zlib Unicode-3.0 Unicode-DFS-2016 CC0-1.0 0BSD AGPL-3.0-only AGPL-3.0 MPL-2.0 Apache-2.0 WITH LLVM-exception"
 
-cargo metadata --format-version 1 --all-features > /tmp/inkread-metadata.json
+cargo metadata --locked --format-version 1 --all-features > /tmp/inkread-metadata.json
 
 python3 - "$ALLOWLIST" <<'PY'
 import json, sys, re

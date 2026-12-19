@@ -1,6 +1,6 @@
 //! Phase 4 — glyph **metrics + rasterization** (ADR-INKREAD-0007 / RR2-FR5, RR2-AC2).
 //!
-//! Two pieces, both on `ab_glyph` (pure Rust, Apache-2.0/MIT; cross-compiles to aarch64-android
+//! Two pieces, using Fontations (`skrifa`) and `tiny-skia` (pure Rust; cross-compiles to aarch64-android
 //! with no native font library):
 //!
 //! 1. [`AbFont`] implements [`Metrics`](crate::layout::Metrics) with **real glyph advances** (and
@@ -17,8 +17,7 @@
 
 use std::sync::{Arc, OnceLock, RwLock};
 
-use ab_glyph::{point, Font, FontVec, GlyphId, PxScale, ScaleFont};
-use hyphenation::{Hyphenator as _, Language, Load, Standard};
+use crate::font_backend::{family_and_style, FontVec, GlyphId};
 
 use crate::layout::{Hyphenator, LayoutOpts, Metrics, Page, SourceAnchor, Wrap};
 
@@ -216,33 +215,6 @@ impl UserFamily {
             *slot = Some(bytes);
         }
     }
-}
-
-/// The family name and style a font declares about itself (#248).
-///
-/// Style comes from the OS/2 selection flags rather than the file name: `Alegreya-Italic.ttf` and
-/// `AlegreyaItalic.ttf` and `alegreya_it.ttf` are the same font, and no filename convention covers
-/// what every foundry ships. The typographic family (name id 16) is preferred over the family name
-/// (id 1) because id 1 splits large families into `Alegreya` and `Alegreya Medium` to keep the
-/// four-style limit older systems imposed; id 16 is the whole family.
-///
-/// `fallback` names a font whose name table says nothing useful, so it still reaches the picker.
-fn family_and_style(bytes: &[u8], fallback: &str) -> (String, bool, bool) {
-    let Ok(face) = ttf_parser::Face::parse(bytes, 0) else {
-        return (fallback.to_string(), false, false);
-    };
-    let named = |id: u16| {
-        face.names()
-            .into_iter()
-            .filter(|n| n.name_id == id && n.is_unicode())
-            .find_map(|n| n.to_string())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-    };
-    let name = named(ttf_parser::name_id::TYPOGRAPHIC_FAMILY)
-        .or_else(|| named(ttf_parser::name_id::FAMILY))
-        .unwrap_or_else(|| fallback.to_string());
-    (name, face.is_bold(), face.is_italic())
 }
 
 /// User reading faces registered at runtime, in registration order — the picker lists them after the
@@ -504,25 +476,13 @@ impl AbFont {
     }
 }
 
-/// English (US) Knuth-Liang hyphenation — the same pattern model KOReader uses — so justified lines
-/// break long words like a book. Patterns are embedded, so there is no filesystem to fail.
-///
-/// `dict` is an `Option` because loading is nominally fallible and this type is constructed on the
-/// reflow path the JNI bridge drives (RR21-FR3). Without patterns it reports no break
-/// opportunities, which is exactly the crate's existing `NoHyphenation` behaviour: long words wrap
-/// whole instead of breaking. Losing hyphenation is a typographic regression; panicking mid-reflow
-/// is a crash. `embedded_hyphenation_patterns_load` asserts the shipped data does load.
-pub struct EnHyphenator {
-    dict: Option<Standard>,
-}
+/// Embedded English Liang-pattern hyphenation via hypher. No serialized dictionary loader.
+pub struct EnHyphenator;
 
 impl EnHyphenator {
-    /// Load the embedded en-US patterns.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            dict: Standard::from_embedded(Language::EnglishUS).ok(),
-        }
+        Self
     }
 }
 
@@ -534,18 +494,22 @@ impl Default for EnHyphenator {
 
 impl Hyphenator for EnHyphenator {
     fn opportunities(&self, word: &str) -> Vec<usize> {
-        // `breaks` are byte offsets into `word` where a soft hyphen may be inserted (ascending). The
-        // dictionary enforces sensible left/right minimums, so short fragments don't occur.
-        match &self.dict {
-            Some(d) => d.hyphenate(word).breaks,
-            None => Vec::new(), // no patterns → no break opportunities (whole-word wrapping)
+        if word.is_empty() {
+            return Vec::new();
         }
+        let mut at = 0;
+        hypher::hyphenate(word, hypher::Lang::English)
+            .filter_map(|syllable| {
+                at += syllable.len();
+                (at < word.len() && at > 0 && word.is_char_boundary(at)).then_some(at)
+            })
+            .collect()
     }
 }
 
 impl Metrics for AbFont {
     fn advance(&self, text: &str, size_px: f32, bold: bool, italic: bool) -> f32 {
-        let scale = PxScale::from(size_px);
+        let scale = size_px;
         let mut width = 0.0;
         // Track the previous glyph's face so kerning is only applied within the same face.
         let mut prev: Option<(&FontVec, GlyphId)> = None;
@@ -571,7 +535,7 @@ impl Metrics for AbFont {
     /// so a preformatted run's width is its character count times this (the layout wraps `<pre>` lines
     /// by it), and it is measured against the same bundled mono face the renderer draws.
     fn mono_advance(&self, size_px: f32) -> f32 {
-        let sf = self.mono.as_scaled(PxScale::from(size_px));
+        let sf = self.mono.as_scaled(size_px);
         sf.h_advance(self.mono.glyph_id('0'))
     }
 }
@@ -741,7 +705,7 @@ pub fn render_page_with_images(
                 );
                 continue;
             }
-            let scale = PxScale::from(run.size_px);
+            let scale = run.size_px;
             // Baseline from the regular face so every run on the line — styled, or supplied by a
             // fallback — sits on the same one.
             let baseline =
@@ -764,18 +728,16 @@ pub fn render_page_with_images(
                 } else {
                     0
                 };
-                let glyph = id.with_scale_and_position(scale, point(pen_x, baseline));
-                if let Some(outlined) = face.outline_glyph(glyph) {
-                    let bb = outlined.px_bounds();
+                if let Some(outlined) = face.outline_glyph(id, scale, pen_x, baseline) {
                     // A drop cap is seated by its ink top at the line's top, not on the ascent-based
                     // baseline, so a face whose ascent sits far above the cap height does not drop the
                     // initial below the first line (ADR-INKREAD-0018 D1).
                     let oy = if run.drop_cap {
                         (margin + line.top).round() as i32
                     } else {
-                        bb.min.y as i32
+                        outlined.y
                     };
-                    let ox = bb.min.x as i32;
+                    let ox = outlined.x;
                     outlined.draw(|gx, gy, c| {
                         let py = oy + gy as i32;
                         // Faux italic: shift each row sideways in proportion to its height above the
@@ -872,7 +834,7 @@ pub fn page_glyphs(page: &Page, opts: &LayoutOpts, font: &AbFont) -> Vec<PlacedG
         let y1 = y0 + line.height;
         let mut prev_run_end: Option<(f32, SourceAnchor)> = None;
         for run in &line.runs {
-            let scale = PxScale::from(run.size_px);
+            let scale = run.size_px;
             let run_start = margin + run.x;
             // Bridge the gap to the previous run on this line with a space glyph, anchored just past
             // the previous run's last character (its char_offset + its length = the space position).
@@ -1002,7 +964,7 @@ mod tests {
     /// `AbFont::for_face` asserts that a bundled regular is valid, because there is no reading to
     /// degrade to without one. This is what makes that assertion a build-time guarantee rather
     /// than a runtime hope: a face that failed to parse — a truncated `include_bytes!`, a font
-    /// swapped for one `ab_glyph` cannot read — fails here instead of on a reader's device.
+    /// swapped for one the font backend cannot read — fails here instead of on a reader's device.
     #[test]
     fn every_bundled_face_parses() {
         assert!(
@@ -1053,6 +1015,20 @@ mod tests {
             !h.opportunities("hyphenation").is_empty(),
             "en-US patterns should break 'hyphenation'"
         );
+    }
+    #[test]
+    fn study_hypher_preserves_utf8_boundaries_and_long_words() {
+        let h = EnHyphenator::new();
+        assert_eq!(h.opportunities("extensive"), vec![2, 5]);
+        assert!(h.opportunities("").is_empty());
+        let long = "extensive".repeat(24);
+        for word in ["naïveté", "hyphenation", long.as_str()] {
+            let breaks = h.opportunities(word);
+            assert!(breaks.windows(2).all(|p| p[0] < p[1]));
+            assert!(breaks
+                .iter()
+                .all(|&n| n > 0 && n < word.len() && word.is_char_boundary(n)));
+        }
     }
     use std::sync::Mutex;
 

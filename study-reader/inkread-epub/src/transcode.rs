@@ -47,7 +47,7 @@ fn read_repaired(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>, bool)>> {
         if !file.is_file() {
             continue;
         }
-        let name = file.name().to_string();
+        let name = file.name().ok()?.into_owned();
         let deflate = file.compression() != CompressionMethod::Stored;
         let mut data = Vec::with_capacity(file.size() as usize);
         file.read_to_end(&mut data).ok()?;

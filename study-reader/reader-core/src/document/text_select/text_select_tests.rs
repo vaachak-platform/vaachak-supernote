@@ -817,3 +817,34 @@ fn study_selection_span_refuses_unanchored_glyph() {
     chars[1].anchor = None;
     assert!(anchored_span(&chars, rect).is_none());
 }
+
+#[test]
+fn study_line_span_pins_follow_clipped_lift_line() {
+    let mut chars = anchored_line("alpha beta", 0, 0);
+    let mut second = anchored_line("gamma delta", 0, 11);
+    for glyph in &mut second {
+        glyph.rect.y0 += 0.10;
+        glyph.rect.y1 += 0.10;
+    }
+    chars.extend(second);
+    let start = (0.0, 0.11);
+    let end = (0.1, 0.21);
+    assert_eq!(text_line_span(&chars, start, end).text, "alpha beta gamma");
+    let (first, last) = anchored_line_span(&chars, start, end).expect("span");
+    assert_eq!(first.char_offset, 0);
+    assert_eq!(last.char_offset, 15);
+}
+
+#[test]
+fn study_line_span_pins_reject_missing_and_reversed_anchors() {
+    let mut chars = anchored_line("alpha beta", 0, 0);
+    let start = (0.0, 0.11);
+    let end = (0.8, 0.11);
+    chars[3].anchor = None;
+    assert!(anchored_line_span(&chars, start, end).is_none());
+    chars[3].anchor = Some(TextAnchor {
+        block: 0,
+        char_offset: 1,
+    });
+    assert!(anchored_line_span(&chars, start, end).is_none());
+}

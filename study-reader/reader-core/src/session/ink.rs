@@ -194,7 +194,7 @@ impl ReaderSession {
     /// the annotation hot path (the review's per-point-JNI finding). A trailing odd float is
     /// ignored; an invalid sample aborts the batch with the same error the per-point call raises.
     pub fn ink_add_points(&mut self, xy: &[f32]) -> CoreResult<()> {
-        for pt in xy.chunks_exact(2) {
+        for pt in xy.as_chunks::<2>().0 {
             self.ink_add_point(pt[0], pt[1], 1.0, None, None, 0)?;
         }
         Ok(())

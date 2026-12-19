@@ -16,15 +16,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
         with:
           distribution: temurin
           java-version: '21'
       - name: Install pinned toolchains
         run: |
-          rustup toolchain install 1.90.0 --profile minimal --component clippy --component rustfmt --component llvm-tools-preview
-          rustup target add --toolchain 1.90.0 aarch64-linux-android armv7-linux-androideabi
+          rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt --component llvm-tools-preview
+          rustup target add --toolchain 1.99.1 aarch64-linux-android armv7-linux-androideabi
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDK_MANAGER"
@@ -35,23 +35,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/study-reader-ci.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: success()
         with:
-          name: study-v2-d06-reader-qa-and-source
+          name: study-v2-d07-reader-qa-and-source
           path: |
             study-reader/app/build/outputs/apk/debug/*.apk
             study-reader/build/study-evidence/study-reader-corresponding-source.tar.gz
             study-reader/build/study-evidence/android-pdfium-notices/**
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
-          name: study-v2-d06-qualification
+          name: study-v2-d07-qualification
           path: |
             study-reader/build/study-evidence/*.log
             study-reader/build/study-evidence/*.txt
-            study-reader/build/study-evidence/cargo-metadata.json
+            study-reader/build/study-evidence/*.json
             study-reader/app/build/reports/**
             study-reader/app/build/test-results/**
           if-no-files-found: warn

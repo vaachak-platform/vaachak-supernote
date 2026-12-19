@@ -83,6 +83,59 @@ pub fn anchored_span(chars: &[CharBox], rect: NormRect) -> Option<(TextAnchor, T
 /// line's top so the highlight is one continuous block (no inter-line gaps). Word-less edge lines
 /// are dropped. Direction-agnostic: the lift point's line is the partial one either way.
 pub fn text_line_span(chars: &[CharBox], start: (f32, f32), end: (f32, f32)) -> TextSelection {
+    line_span_impl(chars, start, end, |_| {})
+}
+
+/// Capture the same glyphs as the line-span text query, without using its gap-filled boxes.
+/// Refuse unanchored, reversed, or visibly discontiguous source spans.
+#[must_use]
+pub fn anchored_line_span(
+    chars: &[CharBox],
+    start: (f32, f32),
+    end: (f32, f32),
+) -> Option<(TextAnchor, TextAnchor)> {
+    let mut anchors = Vec::new();
+    let selection = line_span_impl(chars, start, end, |glyph| {
+        if !glyph.ch.is_whitespace() {
+            anchors.push(glyph.anchor);
+        }
+    });
+    if selection.text.is_empty() {
+        return None;
+    }
+    let anchors: Vec<_> = anchors.into_iter().collect::<Option<_>>()?;
+    let first = *anchors.first()?;
+    let last = *anchors.last()?;
+    if anchors
+        .windows(2)
+        .any(|pair| pair[0].char_offset >= pair[1].char_offset || pair[0].block > pair[1].block)
+    {
+        return None;
+    }
+    // A confined column can omit visible glyphs between the endpoints. A pair of pins
+    // cannot encode that discontinuity. Reject it rather than silently widen the excerpt.
+    let mut actual = chars
+        .iter()
+        .filter(|glyph| {
+            !glyph.ch.is_whitespace()
+                && glyph.rect.x1 > glyph.rect.x0
+                && glyph.rect.y1 > glyph.rect.y0
+        })
+        .skip_while(|glyph| glyph.anchor != Some(first));
+    for anchor in &anchors {
+        if actual.next()?.anchor != Some(*anchor) {
+            return None;
+        }
+    }
+    Some((first, last))
+}
+
+fn line_span_impl(
+    chars: &[CharBox],
+    start: (f32, f32),
+    end: (f32, f32),
+    mut visit: impl FnMut(&CharBox),
+) -> TextSelection {
     if chars.is_empty() {
         return TextSelection::default();
     }
@@ -168,6 +221,9 @@ pub fn text_line_span(chars: &[CharBox], start: (f32, f32), end: (f32, f32)) -> 
         };
         if take.is_empty() {
             continue;
+        }
+        for glyph in take {
+            visit(glyph);
         }
         let mut bx = take[0].rect;
         for c in &take[1..] {

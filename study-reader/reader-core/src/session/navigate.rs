@@ -23,6 +23,28 @@ impl ReaderSession {
         self.document.selection_pins(page, mapped)
     }
 
+    /// Capture source pins using the same viewport transform as the line-span text query.
+    #[must_use]
+    pub fn line_span_pins(
+        &self,
+        page: usize,
+        start: (f32, f32),
+        end: (f32, f32),
+    ) -> Option<(crate::position::PinPosition, crate::position::PinPosition)> {
+        if page != self.page
+            || self.zoom > 1.0 + 1e-3
+            || ![start.0, start.1, end.0, end.1]
+                .iter()
+                .all(|v| v.is_finite())
+        {
+            return None;
+        }
+        let (start, end) = self.view_transform().map_or((start, end), |t| {
+            (view_to_page_pt(start, t), view_to_page_pt(end, t))
+        });
+        self.document.line_span_pins(page, start, end)
+    }
+
     /// Apply a navigation gesture: move the position (clamped at the document ends), then
     /// delegate to the policy's `on_page_turn` for the refresh stream (Amendment 6).
     ///

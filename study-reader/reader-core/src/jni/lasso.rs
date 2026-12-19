@@ -16,7 +16,8 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSelectIn
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
         let flat = read_f32_array(env, &polygon)?;
-        let poly: Vec<(f32, f32)> = flat.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+        let (pairs, _) = flat.as_chunks::<2>();
+        let poly: Vec<(f32, f32)> = pairs.iter().map(|c| (c[0], c[1])).collect();
         let mode_code = u8::try_from(mode).unwrap_or(u8::MAX);
         let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
         let ids = session

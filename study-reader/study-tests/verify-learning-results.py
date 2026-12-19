@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require the D06 Gradle unit tests to execute; no skip/zero-test success."""
+"""Require the D07 Gradle unit tests to execute; no skip/zero-test success."""
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -23,4 +23,4 @@ for name, minimum in EXPECTED.items():
     assert len(report.findall('testcase')) == count, name
     total += count
     print(f'PASS: {name}: {count} tests')
-print(f'PASS: {total} D06 learning and notebook unit tests executed without failure or skip')
+print(f'PASS: {total} D07 learning and notebook unit tests executed without failure or skip')
