@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 BASE = '095f3453dff4c7922b4ffd0cfe185b465d38d418'
+FINAL_BASE = '7293084210ee1cbe670c113d049adda3873b9d67'
 FIXTURES = {'epub-sample', 'epub-styled', 'epub-illustrated', 'pdf-minimal', 'pdf-links', 'pdf-outline'}
 
 
@@ -28,7 +29,7 @@ def corpus(text):
                          for name in sorted(FIXTURES)}}
 
 
-def patch(xml, diff):
+def patch(xml, diff, baseline=BASE):
     coverage = {}
     for pkg in ET.parse(xml).getroot().findall('package'):
         for source in pkg.findall('sourcefile'):
@@ -55,11 +56,12 @@ def patch(xml, diff):
         mapped = coverage.get(key, {})
         results.append({'path': path, 'covered': sorted(n for n in lines if mapped.get(n) is True),
                         'missed': sorted(n for n in lines if mapped.get(n) is False),
+                        'source_matched': key in coverage,
                         'unmapped_or_nonexecutable': sorted(lines - mapped.keys())})
     c = sum(len(r['covered']) for r in results)
     m = sum(len(r['missed']) for r in results)
     return {'scope': 'mapped executable JVM changed lines only; unmapped lines not claimed covered',
-            'baseline': BASE, 'covered': c, 'missed': m, 'mapped_percent': 100*c/(c+m) if c+m else None,
+            'baseline': baseline, 'covered': c, 'missed': m, 'mapped_percent': 100*c/(c+m) if c+m else None,
             'files': results}
 
 
@@ -67,9 +69,10 @@ if __name__ == '__main__':
     mode, source, dest = sys.argv[1:]
     if mode == 'corpus':
         report = corpus(Path(source).read_text())
-    elif mode == 'patch':
-        diff = subprocess.check_output(['git', 'diff', '--unified=0', BASE, 'HEAD', '--', 'app/src/main'], text=True)
-        report = patch(source, diff)
+    elif mode in ('patch', 'final-patch'):
+        baseline = FINAL_BASE if mode == 'final-patch' else BASE
+        diff = subprocess.check_output(['git', 'diff', '--unified=0', baseline, 'HEAD', '--', 'app/src/main'], text=True)
+        report = patch(source, diff, baseline)
     else:
         raise ValueError('Unknown metrics mode')
     Path(dest).write_text(json.dumps(report, indent=2) + '\n')

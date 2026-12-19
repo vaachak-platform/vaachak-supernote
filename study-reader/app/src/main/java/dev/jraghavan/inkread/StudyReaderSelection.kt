@@ -3,6 +3,7 @@ package dev.jraghavan.inkread
 
 import org.vaachak.study.core.ReaderEdition
 import org.vaachak.study.core.PdfGlyphLocator
+import org.vaachak.study.core.PageExcerptLocator
 import org.vaachak.study.core.ReaderSourceAnchor
 
 /** Captured page and viewport identity. Never reuse a queued selection on another view. */
@@ -32,7 +33,11 @@ internal data class StudyExcerpt(val text: String, val source: ReaderSourceAncho
             require(validText(value))
             val edition = ReaderEdition("local", id, id.substringBeforeLast('.'))
             val source = if (id.endsWith(".pdf")) {
-                if (location.startsWith("pdf-glyph-v1:")) {
+                if (location.startsWith(PageExcerptLocator.PREFIX)) {
+                    val segments = PageExcerptLocator.decode(location, true)
+                    require(PageExcerptLocator.excerpt(segments) == value)
+                    ReaderSourceAnchor.Pdf(edition, segments.first().page, true, location)
+                } else if (location.startsWith("pdf-glyph-v1:")) {
                     require(location.split(':', limit = 5).last() == value)
                     ReaderSourceAnchor.Pdf(edition, PdfGlyphLocator.page(location), true, location)
                 } else {
@@ -40,7 +45,9 @@ internal data class StudyExcerpt(val text: String, val source: ReaderSourceAncho
                     ReaderSourceAnchor.Pdf(edition, location.removePrefix("pdf-page:").toInt(), true)
                 }
             } else {
-                require(location.startsWith("pin:") || location.startsWith("range:"))
+                if (location.startsWith(PageExcerptLocator.PREFIX)) {
+                    require(PageExcerptLocator.excerpt(PageExcerptLocator.decode(location, false)) == value)
+                } else require(location.startsWith("pin:") || location.startsWith("range:"))
                 ReaderSourceAnchor.Epub(edition, location)
             }
             return StudyExcerpt(value, source)

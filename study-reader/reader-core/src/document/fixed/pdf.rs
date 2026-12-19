@@ -181,6 +181,7 @@ const PATH_LINE_ROUND: i32 = 1; // round cap and round join, matching the on-scr
 struct VecFileWriter {
     inner: FPDF_FILEWRITE,
     buf: *mut Vec<u8>,
+    failed: bool,
 }
 
 /// pdfium calls this back with each output block; `pThis` aliases the [`VecFileWriter`] because
@@ -190,9 +191,34 @@ unsafe extern "C" fn vec_write_block(
     data: *const std::os::raw::c_void,
     size: std::os::raw::c_ulong,
 ) -> std::os::raw::c_int {
-    let writer = this as *mut VecFileWriter;
-    let buf = &mut *(*writer).buf;
-    buf.extend_from_slice(std::slice::from_raw_parts(data as *const u8, size as usize));
+    if this.is_null() {
+        return 0;
+    }
+    // PDFium promises a synchronous callback using the original writer pointer.
+    let writer = unsafe { &mut *this.cast::<VecFileWriter>() };
+    if writer.failed || writer.buf.is_null() {
+        return 0;
+    }
+    if size == 0 {
+        return 1;
+    }
+    let size = size as usize;
+    let buf = unsafe { &mut *writer.buf };
+    // Bound exported data before creating the FFI slice or allocating. A callback failure
+    // remains sticky even if the backend subsequently reports success.
+    const MAX_EXPORT: usize = 256 * 1024 * 1024;
+    if data.is_null()
+        || size > isize::MAX as usize
+        || buf
+            .len()
+            .checked_add(size)
+            .is_none_or(|len| len > MAX_EXPORT)
+        || buf.try_reserve(size).is_err()
+    {
+        writer.failed = true;
+        return 0;
+    }
+    buf.extend_from_slice(unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size) });
     1
 }
 
@@ -332,10 +358,15 @@ fn write_ink_annotations(base: &[u8], page_ink: &[PageInk]) -> CoreResult<Vec<u8
                 WriteBlock: Some(vec_write_block),
             },
             buf: &mut out,
+            failed: false,
         };
-        let ok = b.FPDF_SaveAsCopy(doc, &mut writer.inner as *mut FPDF_FILEWRITE, 0);
+        let ok = b.FPDF_SaveAsCopy(
+            doc,
+            std::ptr::addr_of_mut!(writer).cast::<FPDF_FILEWRITE>(),
+            0,
+        );
         b.FPDF_CloseDocument(doc);
-        if ok == 0 || out.is_empty() {
+        if ok == 0 || writer.failed || out.is_empty() {
             return Err(CoreError::RenderBackend(
                 "export: saving ink annotations failed".into(),
             ));
