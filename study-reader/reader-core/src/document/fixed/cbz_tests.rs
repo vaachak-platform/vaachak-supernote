@@ -117,6 +117,18 @@ fn avg_rgb(px: &[u8]) -> [u8; 3] {
 }
 
 #[test]
+fn study_cbz_rejects_inconsistent_local_header() {
+    let mut bytes = make_cbz(&[("page1.png", png_rgba(2, 2, [0, 0, 0, 255]))]);
+    assert_eq!(&bytes[0..4], b"PK\x03\x04");
+    assert_eq!(bytes[30], b'p');
+    bytes[30] = b'x';
+    assert!(matches!(
+        CbzBackend::open(bytes),
+        Err(CoreError::CorruptDocument(_))
+    ));
+}
+
+#[test]
 fn opens_and_pages_through_in_natural_order() {
     // Filenames whose lexicographic order ("page10" < "page2") DIFFERS from reading order.
     let red = png_rgba(8, 8, [220, 30, 30, 255]); // page1

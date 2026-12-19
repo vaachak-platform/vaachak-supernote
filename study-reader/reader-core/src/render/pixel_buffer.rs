@@ -120,7 +120,7 @@ impl<'a> PixelBuffer<'a> {
     /// White-fill the buffer (opaque white) before rendering so there are no alpha gaps
     /// (RR4-FR3). Writes per [`CHANNEL_ORDER`]; α set to 255.
     pub fn fill_white(&mut self) {
-        for px in self.pixels.chunks_exact_mut(BYTES_PER_PIXEL) {
+        for px in self.pixels.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
             px[CHANNEL_ORDER.r] = 0xFF;
             px[CHANNEL_ORDER.g] = 0xFF;
             px[CHANNEL_ORDER.b] = 0xFF;

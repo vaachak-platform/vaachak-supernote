@@ -2,7 +2,7 @@
 //!
 //! ## Single-copy render with explicit channel order (Fork 4 / Amendment 3)
 //! The page is rendered **directly into the borrowed [`PixelBuffer`]**: a `PdfBitmap` wraps
-//! the buffer's `&mut [u8]` via the (unsafe) `from_bytes`, and `set_reverse_byte_order(true)`
+//! the buffer's `&mut [u8]` via the `from_bytes`, and `set_reverse_byte_order(true)`
 //! makes pdfium emit **RGBA** straight into it (pdfium's native order is BGRA). The buffer is
 //! white-filled first (RR4-FR3); the channel order matches [`CHANNEL_ORDER`], asserted by the
 //! grayscale golden test.
@@ -36,13 +36,7 @@ pub const PDFIUM_LIB_PATH_ENV: &str = "PDFIUM_DYNAMIC_LIB_PATH";
 /// The process-global pdfium binding (owns the library bindings; effectively `'static`).
 static PDFIUM: OnceLock<Pdfium> = OnceLock::new();
 
-/// A second, leaked binding to the same library, exposed as `&'static dyn ...`.
-///
-/// `Pdfium::new` consumes the box it is given and 0.9.1 exposes no accessor to recover it,
-/// yet the single-copy render needs a `&dyn PdfiumLibraryBindings` for
-/// `PdfBitmap::from_bytes` (Fork 4). Binding the same already-loaded library twice is sound
-/// — each call returns a fresh bindings object over the same handle — so we keep one for
-/// `Pdfium` and leak one to `'static` for `from_bytes`.
+/// A second, leaked binding to the initialized library for existing raw annotation FFI.
 static BINDINGS: OnceLock<&'static dyn PdfiumLibraryBindings> = OnceLock::new();
 
 /// Serializes first-time binding. pdfium's library init is not reentrant, so two threads
@@ -62,11 +56,11 @@ fn pdfium() -> CoreResult<&'static Pdfium> {
     if let Some(p) = PDFIUM.get() {
         return Ok(p);
     }
-    // Bind twice over the same library: one box for `Pdfium`, one leaked for `from_bytes`.
+    // Bind twice over the same library: one box for `Pdfium`, one leaked for raw annotation FFI.
     let for_pdfium = bind_pdfium()?;
-    let for_bitmap = bind_pdfium()?;
+    let for_raw = bind_pdfium()?;
     let _ = PDFIUM.set(Pdfium::new(for_pdfium));
-    let _ = BINDINGS.set(Box::leak(for_bitmap));
+    let _ = BINDINGS.set(Box::leak(for_raw));
     // `set` returns Err only if a racing thread won, in which case `get` is Some either way, so
     // this is not a reachable failure. It is still a typed error rather than an `expect`: this
     // path is reachable from the JNI bridge, and RR21-FR3 says nothing unwinds across it.
@@ -75,7 +69,7 @@ fn pdfium() -> CoreResult<&'static Pdfium> {
         .ok_or_else(|| CoreError::BackendUnavailable("pdfium global init failed".into()))
 }
 
-/// The `&'static dyn PdfiumLibraryBindings` for the single-copy bitmap wrap (Fork 4).
+/// The `&'static dyn PdfiumLibraryBindings` for raw annotation FFI.
 fn bindings() -> CoreResult<&'static dyn PdfiumLibraryBindings> {
     pdfium()?; // ensure both globals are initialized
     BINDINGS
@@ -510,12 +504,9 @@ impl PdfBackend {
         let config = make_config(w, h);
 
         // Single-copy: wrap the borrowed buffer as the pdfium bitmap target (Fork 4).
-        // SAFETY: `buf.bytes_mut()` is exactly `width*height*4` bytes (PixelBuffer invariant),
-        // matching the bitmap geometry; the borrow lives only for this call (Amendment 5).
-        let lib = bindings()?;
-        let mut bitmap =
-            unsafe { PdfBitmap::from_bytes(w, h, PdfBitmapFormat::BGRA, buf.bytes_mut(), lib) }
-                .map_err(|e| CoreError::RenderBackend(format!("wrap bitmap: {e}")))?;
+        // The safe wrapper validates the borrowed buffer's geometry.
+        let mut bitmap = PdfBitmap::from_bytes(w, h, PdfBitmapFormat::BGRA, buf.bytes_mut())
+            .map_err(|e| CoreError::RenderBackend(format!("wrap bitmap: {e}")))?;
 
         page.render_into_bitmap_with_config(&mut bitmap, &config)
             .map_err(|e| CoreError::RenderBackend(format!("render page {index}: {e}")))?;

@@ -9,7 +9,7 @@ repository.workspace = true
 description = "EPUB container parsing + (forthcoming) pure-Rust reflow for inkread (RR2-FR5 / ADR-INKREAD-0007). Host-testable; names no vendor (IR-7)."
 
 [dependencies]
-rbook = "0.7.9"
+rbook = "=0.7.13"
 # Legacy-encoding repair before rbook sees the book (#159): rbook refuses any non-UTF-8 resource
 # outright, which makes a windows-1251 Russian EPUB unopenable. `zip` reads and rewrites the
 # container (already a workspace dep for CBZ); `encoding_rs` does the decoding.
@@ -20,10 +20,11 @@ encoding_rs = { workspace = true }
 # is named directly so the recursive walker can take a `NodeRef`.
 scraper = { version = "0.27", default-features = false }
 ego-tree = "0.11"
-# ab_glyph (Apache-2.0/MIT, pure Rust) — glyph advances (Metrics) + outline rasterization for the
-# reflow renderer; cross-compiles to aarch64-android with no native font lib.
-ab_glyph = "0.2"
-hyphenation = { version = "0.8.4", features = ["embed_en-us"] }
+# Fontations and tiny-skia replace ab_glyph/owned_ttf_parser/ttf-parser.
+skrifa = "=0.39.0"
+tiny-skia = { workspace = true }
+# Alloc is essential for words longer than the inline buffer.
+hypher = { version = "=0.1.8", default-features = false, features = ["alloc", "english"] }
 # unicode-linebreak (Apache-2.0, pure Rust) — UAX #14 line-break opportunities, so unspaced scripts
 # (CJK) wrap between characters with the standard's prohibition rules (a line never starts with 。)
 # instead of overflowing as one unbreakable "word".
@@ -43,4 +44,3 @@ jpeg-decoder = { workspace = true }
 png = { workspace = true }
 gif = "0.14"
 image-webp = "0.2"
-ttf-parser = { version = "0.25", default-features = false, features = ["std", "opentype-layout", "apple-layout", "variable-fonts", "glyph-names"] }

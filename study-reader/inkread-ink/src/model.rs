@@ -385,7 +385,9 @@ impl InkLayer {
             return Err(InkError::SweepLimit);
         }
         let path: Vec<_> = xy
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| (f64::from(p[0]), f64::from(p[1])))
             .collect();
         let mut after = Vec::new();

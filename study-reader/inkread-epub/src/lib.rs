@@ -18,6 +18,7 @@ use rbook::Epub;
 
 pub mod content;
 pub mod css;
+mod font_backend;
 pub mod img;
 pub mod layout;
 pub mod measure;
@@ -156,14 +157,21 @@ impl ImageStore {
             return None;
         }
         let mut zip = zip::ZipArchive::new(Cursor::new(&self.container)).ok()?;
-        let name = zip
-            .file_names()
-            .find(|n| *n == wanted)
-            .or_else(|| {
-                zip.file_names()
-                    .find(|n| basename(n) == basename(wanted) && !basename(wanted).is_empty())
-            })?
-            .to_string();
+        // Decode every name fallibly: an invalid name must not silently disappear from lookup.
+        let mut exact = None;
+        let mut fallback = None;
+        for name in zip.file_names() {
+            let name = name.ok()?;
+            if exact.is_none() && name.as_ref() == wanted {
+                exact = Some(name.into_owned());
+            } else if fallback.is_none()
+                && !basename(wanted).is_empty()
+                && basename(name.as_ref()) == basename(wanted)
+            {
+                fallback = Some(name.into_owned());
+            }
+        }
+        let name = exact.or(fallback)?;
         let mut entry = zip.by_name(&name).ok()?;
         let mut out = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or_default());
         std::io::Read::read_to_end(&mut entry, &mut out).ok()?;
@@ -185,6 +193,11 @@ impl EpubPackage {
         // Repair legacy text encodings first (#159). rbook refuses any non-UTF-8 resource outright,
         // so without this a windows-1251 Russian EPUB does not open at all. A conforming book comes
         // back from this untouched.
+        // Validate the original archive before the encoding repair or rbook can interpret it.
+        // ZIP header-consistency validation is opt-in in the upgraded dependency.
+        zip::ZipArchive::new(Cursor::new(&bytes))
+            .and_then(|mut archive| archive.validate_header_consistency())
+            .map_err(|e| EpubError::Parse(e.to_string()))?;
         let bytes = transcode::to_utf8(bytes);
         // Kept for on-demand image extraction; rbook borrows its own copy for the parse.
         let container = bytes.clone();
@@ -722,6 +735,31 @@ mod tests {
     fn a_book_without_any_css_has_an_empty_stylesheet() {
         let pkg = EpubPackage::open(sample_epub()).expect("valid epub opens");
         assert!(pkg.stylesheet.is_empty());
+    }
+
+    #[test]
+    fn study_epub_rejects_inconsistent_local_header() {
+        let mut bytes = sample_epub();
+        assert_eq!(&bytes[0..4], b"PK\x03\x04");
+        assert_eq!(bytes[30], b'm');
+        bytes[30] = b'x'; // Local mimetype name differs from the central directory.
+        assert!(matches!(EpubPackage::open(bytes), Err(EpubError::Parse(_))));
+    }
+
+    #[test]
+    fn study_zip_image_lookup_prefers_exact_name() {
+        let mut container = Vec::new();
+        write_zip(
+            &mut container,
+            &[("a/plate.png", vec![1]), ("b/plate.png", vec![2])],
+        );
+        let store = ImageStore {
+            hrefs: Vec::new(),
+            container,
+        };
+        assert_eq!(store.bytes("b/plate.png"), Some(vec![2]));
+        assert_eq!(store.bytes("plate.png"), Some(vec![1]));
+        assert_eq!(store.bytes("missing.png"), None);
     }
 
     #[test]

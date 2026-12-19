@@ -250,8 +250,8 @@ pub fn scale_to_gray(img: &RgbaImage, dw: u32, dh: u32) -> Vec<u8> {
                     }
                 }
             }
-            if n > 0 {
-                out[dy as usize * dw as usize + dx as usize] = (sum / n) as u8;
+            if let Some(mean) = sum.checked_div(n) {
+                out[dy as usize * dw as usize + dx as usize] = mean as u8;
             }
         }
     }

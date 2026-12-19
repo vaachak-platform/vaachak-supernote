@@ -1780,6 +1780,33 @@ fn study_epub_ink_is_layout_partitioned() {
 }
 
 #[test]
+fn study_font_backend_preserves_old_layout_partition() {
+    let tmp = TempDir::new();
+    let path = tmp.path.join("book.epub");
+    let env = "a".repeat(64);
+    let mut session = ReaderSession::open_epub(
+        SAMPLE_EPUB.to_vec(),
+        DeviceCapabilities::controllable_epd(),
+        Viewport::new(400, 600, 226),
+    )
+    .unwrap();
+    let key = session.document.study_layout_key().unwrap();
+    assert!(key.starts_with("v10-"));
+    let base = SidecarPaths::for_document(&path);
+    let prior = base
+        .root()
+        .join("study-layout-v1")
+        .join(key.replacen("v10-", "v9-", 1))
+        .join(&env);
+    std::fs::create_dir_all(&prior).unwrap();
+    let sentinel = prior.join("preserve.ink");
+    std::fs::write(&sentinel, b"old layout bytes").unwrap();
+    session.attach_study_ink(&path, &env).unwrap();
+    assert!(session.ink_strokes().is_empty());
+    assert_eq!(std::fs::read(sentinel).unwrap(), b"old layout bytes");
+}
+
+#[test]
 fn study_source_pin_rejects_foreign_chapter() {
     let mut s = ReaderSession::open_epub(
         SAMPLE_EPUB.to_vec(),

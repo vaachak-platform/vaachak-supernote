@@ -11,7 +11,7 @@ members = ["build-dict", "device-eink", "inkread-daily", "inkread-dict", "inkrea
 [workspace.package]
 version = "1.4.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.99"
 license = "AGPL-3.0-only"
 authors = ["J-Raghavan"]
 repository = "https://github.com/j-raghavan/inkread"
@@ -30,20 +30,20 @@ inkread-update = { path = "inkread-update" }
 reader-core = { path = "reader-core" }
 
 # External — versions verified against docs.rs at implementation time.
-# pdfium-render: latest is 0.9.1 (0.9.2 does not exist on crates.io).
+# Keep the existing native PDFium 7881 ABI; date features remain disabled.
 # `thread_safe` wraps all pdfium calls in a global mutex (pdfium itself is not
 # thread-safe) so a process-global `Pdfium` can back PdfDocument<'static> and be
 # reached from the JNI reader thread soundly.
-pdfium-render = { version = "0.9.1", features = ["thread_safe"] }
+pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_7881", "image_025", "thread_safe"] }
 tiny-skia = "0.12"
 jni = "0.22.4"
 # serde + serde_json (both MIT/Apache, AGPL-compatible — auto-passes check-licenses.sh) back the
 # portable sidecar `metadata.json` (RR10-FR5 JSON interop). Pure Rust; the host build stays hermetic.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "=1.0.157"
 # rusqlite with `bundled` SQLite (compiled from source) so the host build is hermetic and the
 # Android cdylib cross-compiles the same engine — no system-library dependency (ADR Decision 4).
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "=0.41.0", features = ["bundled"] }
 # mlua with vendored Lua 5.4 (compiled from source via cc, like rusqlite `bundled`) — the embedded
 # plugin runtime (RR13). MIT-licensed (Lua itself is MIT) → AGPL-compatible (check-licenses.sh).
 mlua = { version = "0.12", features = ["lua54", "vendored"] }
@@ -51,23 +51,17 @@ mlua = { version = "0.12", features = ["lua54", "vendored"] }
 # MIT/Apache → auto-pass check-licenses.sh) and cross-compile clean for arm64 (no C/system libs).
 # `zip` only needs DEFLATE (comics are stored/deflated); no bzip2/zstd/aes. `jpeg-decoder` without
 # its default `rayon` so host tests stay single-threaded + deterministic.
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "=9.5.1", default-features = false, features = ["deflate"] }
 jpeg-decoder = { version = "0.3", default-features = false }
 png = "0.17"
 # inkread-daily (#66): RSS/Atom feed parsing. Pure-Rust pull parser, MIT/Apache, cross-compiles clean.
 quick-xml = "0.42"
-# inkread-daily (#66) math: render WordPress alt-LaTeX display equations to grayscale PNGs embedded
-# in the issue EPUB (the reflow engine has no math typesetting). Pure Rust (ttf-parser + tiny-skia,
-# no C deps) so the Android cdylib cross-compiles the same engine. MIT/Apache → auto-passes
-# check-licenses.sh. Pinned =2.1.1: its MSRV 1.76 builds under the project's pinned 1.90, while the
-# 3.x line needs MSRV 1.99. `default-features = false` keeps the optional `egui` GUI dep out of the
-# headless renderer; the `png` feature pulls only tiny-skia (at 0.11, a second minor alongside our
-# own 0.12 — an accepted cost of the 1.76-MSRV pin). Bundles STIX Two Math (OFL) — see
-# inkread-daily/assets/NOTICE.md.
-latex-rust = { version = "=2.1.1", default-features = false, features = ["png"] }
+# Headless math renderer uses Fontations, replacing the former ttf-parser dependency.
+# STIX Two Math notices remain required (inkread-daily/assets/NOTICE.md).
+latex-rust = { version = "=3.0.3", default-features = false, features = ["png"] }
 # RSS/Atom/JSON-feed model shared by inkread-daily (#66) and inkread-opds (ADR-INKREAD-0016) — OPDS
 # is Atom plus link relations, and feed-rs already carries each link's rel, media type and length.
-feed-rs = "2.3.1"
+feed-rs = "=3.1.0"
 # Legacy text encodings (#159): a great many Russian EPUBs are windows-1251 or koi8-r, and rbook
 # refuses any non-UTF-8 resource outright. encoding_rs is the browser-grade decoder (the one Firefox
 # ships), so this also covers Shift-JIS/Big5/EUC-KR books rather than just the reported one.

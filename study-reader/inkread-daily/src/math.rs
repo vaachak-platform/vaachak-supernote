@@ -2,7 +2,7 @@
 //! issue EPUB (#66). The reflow engine has no math typesetting, so a display equation ships as an
 //! image the same way the Vintage nameplate does (see `epub::assemble_epub`).
 //!
-//! Rendering is pure and host-testable (the `latex-rust` renderer is pure Rust: `ttf-parser` +
+//! Rendering is pure and host-testable (the `latex-rust` renderer is pure Rust: Fontations +
 //! `tiny-skia`, no C deps, and bundles STIX Two Math — see `assets/NOTICE.md`). A formula that does
 //! not render returns `None`; the caller then keeps the LaTeX as visible text, so one unsupported
 //! equation never breaks an issue. The renderer reports failures as `Err` (caught here), and the one

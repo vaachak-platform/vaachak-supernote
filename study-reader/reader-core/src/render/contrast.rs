@@ -31,7 +31,7 @@ pub fn apply_contrast(buf: &mut PixelBuffer<'_>, gamma: f32) {
         let v = (i as f32 / 255.0).powf(gamma) * 255.0;
         *slot = v.round().clamp(0.0, 255.0) as u8;
     }
-    for px in buf.bytes_mut().chunks_exact_mut(4) {
+    for px in buf.bytes_mut().as_chunks_mut::<4>().0 {
         px[0] = lut[px[0] as usize];
         px[1] = lut[px[1] as usize];
         px[2] = lut[px[2] as usize];

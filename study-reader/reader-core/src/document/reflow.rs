@@ -1290,7 +1290,8 @@ pub(crate) fn reset_layout_passes() {
 /// how a style measures. Both invalidate a stored index. A change to run styling has to bump this
 /// by hand.
 fn layout_key(opts: &LayoutOpts, font_id: usize, chapters: usize) -> String {
-    format!("v9|{:016x}|{font_id}|{chapters}", opts.layout_digest())
+    // v10: Fontations metrics/rasterization and hypher may change layout.
+    format!("v10|{:016x}|{font_id}|{chapters}", opts.layout_digest())
 }
 
 /// A materialized chapter: the pages laid out so far, and whether that is all of them (#186).
