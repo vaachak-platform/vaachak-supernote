@@ -4,6 +4,7 @@ package org.vaachak.study.core
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
@@ -25,12 +26,13 @@ internal object StudyDurableFiles {
     fun publish(temporary: Path, destination: Path, replace: Boolean) {
         val parent = requireNotNull(destination.toAbsolutePath().parent)
         require(temporary.toAbsolutePath().parent == parent)
+        require(!Files.isSymbolicLink(temporary) && !Files.isSymbolicLink(destination))
         syncDirectory(parent)
         if (replace) {
             Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } else {
             // App writers are serialized; ATOMIC_MOVE alone does not guarantee no replacement.
-            require(!Files.exists(destination))
+            require(!Files.exists(destination, LinkOption.NOFOLLOW_LINKS))
             Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE)
         }
         syncDirectory(parent)

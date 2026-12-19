@@ -3,6 +3,7 @@ package org.vaachak.study.core.vault
 
 import java.io.*
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
 import org.vaachak.study.core.StudyDurableFiles
 import java.util.UUID
@@ -38,12 +39,19 @@ internal class LocalLearningStore(private val file: File, private val key: Learn
         require(snapshot.activeExam() == null && activeTutor(snapshot) == null && snapshot.pendingPractice().isEmpty())
     }
     private fun load(): List<LearningEntry> {
-        if (!file.exists()) return emptyList()
+        if (!snapshotExists()) return emptyList()
         val bytes = snapshotBytes()
         try { return decodeSnapshot(bytes) } finally { bytes.fill(0) }
     }
+    // Serialized app-private writers. Refuse even dangling leaf links; this is not a
+    // hostile concurrent-filesystem guarantee.
+    private fun snapshotExists(): Boolean {
+        val path = file.toPath()
+        require(!Files.isSymbolicLink(path)) { "Unexpected learning snapshot link" }
+        return Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+    }
     private fun snapshotBytes(): ByteArray {
-        require(file.isFile && file.length() in 8..(LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD))
+        require(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.length() in 8..(LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD))
         val bytes = FileInputStream(file).use { readBounded(it, LearningLimits.MAX_TOTAL_BYTES + ProtectedSnapshot.OVERHEAD) }
         if (!ProtectedSnapshot.isDevice(bytes)) {
             require(bytes.size.toLong() <= LearningLimits.MAX_TOTAL_BYTES)
@@ -97,9 +105,10 @@ internal class LocalLearningStore(private val file: File, private val key: Learn
         require(total + reserve + practiceReserve <= LearningLimits.MAX_TOTAL_BYTES)
         out.flush()
         val bytes = buffer.toByteArray()
-        try { publishSnapshot(bytes, file.exists()) } finally { bytes.fill(0) }
+        try { publishSnapshot(bytes, snapshotExists()) } finally { bytes.fill(0) }
     }
     private fun publishSnapshot(bytes: ByteArray, replace: Boolean) {
+        require(snapshotExists() == replace) { "Learning destination changed" }
         val stored = if (key == null) bytes else {
             // Existing encrypted data was authenticated by load() or restore comparison before
             // reaching this write. Never generate a replacement key for an encrypted file.
@@ -118,13 +127,13 @@ internal class LocalLearningStore(private val file: File, private val key: Learn
             StudyDurableFiles.publish(temp, file.toPath(), replace)
         } finally { Files.deleteIfExists(temp) }
     }
-    private fun isProtectedFile(): Boolean = file.exists() && file.length() >= 4 &&
+    private fun isProtectedFile(): Boolean = snapshotExists() && file.length() >= 4 &&
         DataInputStream(FileInputStream(file)).use { ProtectedSnapshot.isDevice(ByteArray(4).also(it::readFully)) }
 
     /** Explicit conversion of current local data only, not the legacy Android Study vault. */
     fun protectCurrent(): Boolean = synchronized(lock) {
         requireNotNull(key)
-        if (!file.exists()) return@synchronized false
+        if (!snapshotExists()) return@synchronized false
         val bytes = snapshotBytes()
         try {
             decodeSnapshot(bytes)
@@ -174,7 +183,7 @@ internal class LocalLearningStore(private val file: File, private val key: Learn
     }
     private fun restoreBytes(bytes: ByteArray): Boolean {
         decodeSnapshot(bytes)
-        if (file.exists()) {
+        if (snapshotExists()) {
             val current = snapshotBytes()
             try {
                 decodeSnapshot(current)
