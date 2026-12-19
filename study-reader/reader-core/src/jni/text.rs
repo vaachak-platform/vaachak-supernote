@@ -299,7 +299,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyFixedR
         let locator = usize::try_from(page)
             .ok()
             .and_then(|page| {
-                session.study_fixed_range(page, NormRect { x0, y0, x1, y1 }, line_span != 0)
+                session.study_fixed_range(page, NormRect { x0, y0, x1, y1 }, line_span)
             })
             .unwrap_or_default();
         env.new_string(locator)

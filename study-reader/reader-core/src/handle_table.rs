@@ -24,7 +24,7 @@ impl<T> HandleTable<T> {
             return Err(CoreError::InvalidArgument("native handle capacity".into()));
         }
         let token = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| CoreError::InvalidArgument("native handle exhaustion".into()))?;
         self.values.insert(token, Rc::new(RefCell::new(value)));
         Ok(token)
