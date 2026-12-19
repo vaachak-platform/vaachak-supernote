@@ -76,3 +76,14 @@ sonar {
         property("sonar.coverage.exclusions", "**/*ComposableSingletons*.*")
     }
 }
+
+// Match each Sonar module to its own existing reports, not both reports at root.
+listOf("core", "leisure").forEach { module ->
+    val moduleProject = project(":$module")
+    moduleProject.extensions.configure<org.sonarqube.gradle.SonarExtension>("sonar") {
+        properties {
+            property("sonar.coverage.jacoco.xmlReportPaths", moduleProject.file("build/reports/coverage/test/debug/report.xml").absolutePath)
+            property("sonar.androidLint.reportPaths", moduleProject.file("build/reports/lint-results-debug.xml").absolutePath)
+        }
+    }
+}

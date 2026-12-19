@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import groovy.json.JsonOutput
+
 // inkread Android app module (RR1-FR2). minSdk 24 (NeoReader floor); arm64 only (RK3566).
 // The Rust core (libreader.so) is produced by buildApk.sh via cargo-ndk into
 // src/main/jniLibs/ BEFORE this assembles — Gradle just packages it.
@@ -109,5 +112,52 @@ kover {
                 classes("*.BuildConfig", "*.R", "*.R\$*")
             }
         }
+    }
+}
+
+// Exact resolved Maven graph for offline Study QA/release and host tests, not declared versions.
+tasks.register("studyDependencyInventory") {
+    val destination = layout.buildDirectory.file("reports/study-dependencies.json")
+    outputs.file(destination)
+    outputs.upToDateWhen { false }
+    doLast {
+        val result = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath", "debugUnitTestRuntimeClasspath").associateWith { name ->
+            val configuration = configurations.getByName(name)
+            val resolution = configuration.incoming.resolutionResult
+            check(resolution.allDependencies.none { it is org.gradle.api.artifacts.result.UnresolvedDependencyResult })
+            val modules = resolution.allComponents.mapNotNull { component ->
+                val id = component.id
+                when (id) {
+                    is org.gradle.api.artifacts.component.ModuleComponentIdentifier -> mapOf("name" to "${id.group}:${id.module}", "version" to id.version)
+                    is org.gradle.api.artifacts.component.ProjectComponentIdentifier -> null
+                    else -> error("Unsupported component identity: $id")
+                }
+            }.distinct().sortedWith(compareBy({ it.getValue("name") }, { it.getValue("version") }))
+            check(modules.isNotEmpty())
+            val artifacts = configuration.incoming.artifacts.artifacts.mapNotNull { artifact ->
+                val id = artifact.id.componentIdentifier
+                when (id) {
+                    is org.gradle.api.artifacts.component.ModuleComponentIdentifier -> {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        artifact.file.inputStream().use { input ->
+                            val buffer = ByteArray(65536)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        mapOf("name" to "${id.group}:${id.module}", "version" to id.version,
+                            "file" to artifact.file.name, "sha256" to digest.digest().joinToString("") { "%02x".format(it) })
+                    }
+                    is org.gradle.api.artifacts.component.ProjectComponentIdentifier -> null
+                    else -> error("Unsupported artifact identity: $id")
+                }
+            }.distinct().sortedWith(compareBy({ it.getValue("name") }, { it.getValue("version") }, { it.getValue("file") }))
+            mapOf("modules" to modules, "artifacts" to artifacts)
+        }
+        val output = destination.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(result)) + "\n")
     }
 }

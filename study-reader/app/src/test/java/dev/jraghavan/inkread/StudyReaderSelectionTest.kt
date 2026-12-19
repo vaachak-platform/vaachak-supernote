@@ -62,6 +62,26 @@ class StudyReaderSelectionTest {
             assertEquals(value.text, saved.draft.back)
         } finally { dir.deleteRecursively() }
     }
+    @Test fun pdfGlyphRangePersistsAndRejectsWrongText() {
+        val id = "e".repeat(64) + ".pdf"
+        val locator = "pdf-glyph-v1:3:1:4:Text: with colon"
+        val value = StudyExcerpt.create("Text: with colon", id, locator)
+        assertEquals(locator, (value.source as ReaderSourceAnchor.Pdf).glyphRange)
+        val encoded = org.vaachak.study.core.vault.VaultNoteAnchors.encode(value.source)
+        assertEquals(value.source, org.vaachak.study.core.vault.VaultNoteAnchors.decode(value.source.edition, encoded))
+        val dir = java.nio.file.Files.createTempDirectory("study-pdf-range").toFile()
+        try {
+            val store = org.vaachak.study.core.vault.LocalLearningStore(java.io.File(dir, "learning.bin"))
+            store.learning { deck("PDF selection") }
+            val deck = store.read().decks.single().id
+            store.learning { card(deck, org.vaachak.study.core.vault.CardDraft("Question", value.text, value.source), 100L) }
+            val saved = store.read().cards.single().content as org.vaachak.study.core.vault.LearningCard
+            assertEquals(value.source, saved.draft.source)
+        } finally { dir.deleteRecursively() }
+        assertTrue(runCatching { StudyExcerpt.create("Different text", id, locator) }.isFailure)
+        assertTrue(runCatching { StudyExcerpt.create("Text: with colon", id, locator.replace(":1:4:", ":4:1:")) }.isFailure)
+        assertTrue(runCatching { StudyExcerpt.create("Text: with colon", id, locator.replace(":1:4:", ":1:65536:")) }.isFailure)
+    }
     @Test fun libraryWindowClampsAfterFiltering() {
         assertEquals(0, StudyLibraryWindow.offset(24, 0))
         assertEquals(0, StudyLibraryWindow.offset(24, 12))

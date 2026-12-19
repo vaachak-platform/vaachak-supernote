@@ -101,7 +101,7 @@ class StudyHomeActivity : Activity() {
     }
     private fun button(value: String, active: Boolean = false, onClick: () -> Unit): Button = Button(this).apply {
         text = value; textSize = if (extra) 24f else 20f; isAllCaps = false
-        minHeight = dp(60); setTextColor(if (active) Color.WHITE else Color.BLACK)
+        minHeight = dp(60); minWidth = dp(56); isSelected = active; setTextColor(if (active) Color.WHITE else Color.BLACK)
         background = GradientDrawable().apply {
             setColor(if (active) Color.BLACK else Color.WHITE); setStroke(dp(1).coerceAtLeast(1), Color.BLACK)
             cornerRadius = dp(3).toFloat()
@@ -123,7 +123,7 @@ class StudyHomeActivity : Activity() {
             if (wide) root.addView(ScrollView(this).apply { addView(nav) }, LinearLayout.LayoutParams(dp(if (extra) 210 else 174), -1))
             else main.addView(HorizontalScrollView(this).apply { addView(nav) }, LinearLayout.LayoutParams(-1, -2))
         }
-        val header = TextView(this).apply { text = heading; textSize = if (extra) 38f else 32f; setTextColor(Color.BLACK); setTypeface(null,Typeface.BOLD); setPadding(dp(24),dp(18),dp(24),dp(12)) }
+        val header = TextView(this).apply { text = heading; textSize = if (extra) 38f else 32f; setTextColor(Color.BLACK); setTypeface(null,Typeface.BOLD); setPadding(dp(24),dp(18),dp(24),dp(12)); if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }
         main.addView(header)
         body = column().apply { setPadding(dp(24),dp(6),dp(24),dp(24)); isFocusableInTouchMode = true }
         main.addView(ScrollView(this).apply { addView(body, ViewGroup.LayoutParams(-1,-2)) }, LinearLayout.LayoutParams(-1,0,1f))
@@ -189,7 +189,18 @@ class StudyHomeActivity : Activity() {
                     } else check(titles.edit().putString(file.name,value).commit())
                 }) { refresh() }
             } }
-            if (!notebooks) action("New linked notebook") { nameNotebook(file) }
+            if (!notebooks) {
+                action("New linked notebook") { nameNotebook(file) }
+                if (file.extension == "epub") action("Inspect saved layout ink") {
+                    work({ StudyInkInventory.inspect(file) }) { partitions ->
+                        val summary = if (partitions.isEmpty()) "No saved page files found." else
+                            partitions.joinToString("\n") { "${it.layout}: ${it.pageFiles} page files" }
+                        AlertDialog.Builder(this).setTitle("Preserved ink partitions")
+                            .setMessage(summary + "\n\nPage files are not a verified mapping to the current layout. Nothing was moved, decoded or deleted.")
+                            .setPositiveButton("Close", null).show()
+                    }
+                }
+            }
             else (notebookMetadata[file.name]?.sourceId ?: links.getString(file.name,null))?.let { id ->
                 val source=books.firstOrNull { it.name==id }
                 if(source==null) label("Linked publication unavailable",17f) else action("Return to ${title(source)}") { open(source, notebookMetadata[file.name]?.target) }
@@ -304,7 +315,7 @@ class StudyHomeActivity : Activity() {
     internal fun sourceButton(source:ReaderSourceAnchor?) {
         if (source == null) return
         val label = when (source) {
-            is ReaderSourceAnchor.Pdf -> if (source.exact) "Return to source page" else "Return to source publication"
+            is ReaderSourceAnchor.Pdf -> if (source.glyphRange != null) "Return to selected text" else if (source.exact) "Return to source page" else "Return to source publication"
             is ReaderSourceAnchor.Epub -> when {
                 source.locator.startsWith("range:") -> "Return to selection start"
                 source.locator.startsWith("pin:") -> "Return to saved source position"
@@ -316,7 +327,7 @@ class StudyHomeActivity : Activity() {
     internal fun openSource(source:ReaderSourceAnchor) {
         val file=books.firstOrNull{it.name==source.edition.documentId}
         if(file==null) message("Source publication unavailable") else {
-            val target=when(source){is ReaderSourceAnchor.Pdf->if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:") || it.startsWith("range:")}}
+            val target=when(source){is ReaderSourceAnchor.Pdf->source.glyphRange ?: if(source.exact)"pdf-page:${source.page}" else null;is ReaderSourceAnchor.Epub->source.locator.takeIf{it.startsWith("pin:") || it.startsWith("range:")}}
             open(file,target)
         }
     }

@@ -19,7 +19,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSelectIn
         let (pairs, _) = flat.as_chunks::<2>();
         let poly: Vec<(f32, f32)> = pairs.iter().map(|c| (c[0], c[1])).collect();
         let mode_code = u8::try_from(mode).unwrap_or(u8::MAX);
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let ids = session
             .ink_select_in_polygon(&poly, mode_code)
             .map_err(|e| throw(env, &e))?;
@@ -35,7 +35,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSelectAl
     handle: jlong,
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let ids = session.ink_select_all();
         new_u32_array(env, &ids)
     })
@@ -51,7 +51,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSelectio
 ) -> JFloatArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JFloatArray<'local>> {
         let ids = read_u32_array(env, &ids)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let bounds = session.ink_selection_bounds(&ids);
         new_f32_array(env, &bounds)
     })
@@ -69,7 +69,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkMoveSele
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
         let ids = read_u32_array(env, &ids)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let changed = session
             .ink_move_selection(&ids, dx, dy)
             .map_err(|e| throw(env, &e))?;
@@ -87,7 +87,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkDeleteSe
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
         let ids = read_u32_array(env, &ids)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let removed = session
             .ink_delete_selection(&ids)
             .map_err(|e| throw(env, &e))?;
@@ -108,7 +108,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkRecolorS
         let ids = read_u32_array(env, &ids)?;
         let c = color_rgba as u32;
         let color = InkColor::rgba((c >> 24) as u8, (c >> 16) as u8, (c >> 8) as u8, c as u8);
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let changed = session
             .ink_recolor_selection(&ids, color)
             .map_err(|e| throw(env, &e))?;
@@ -126,7 +126,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkCopySele
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
         let ids = read_u32_array(env, &ids)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.ink_copy_selection(&ids) as jint)
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -141,7 +141,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkCutSelec
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
         let ids = read_u32_array(env, &ids)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let removed = session
             .ink_cut_selection(&ids)
             .map_err(|e| throw(env, &e))?;
@@ -159,7 +159,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkPaste<'l
     dy: jfloat,
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let new_ids = session.ink_paste(dx, dy).map_err(|e| throw(env, &e))?;
         new_u32_array(env, &new_ids)
     })
@@ -173,7 +173,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkHasClipb
     handle: jlong,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(jboolean::from(session.ink_has_clipboard()))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()

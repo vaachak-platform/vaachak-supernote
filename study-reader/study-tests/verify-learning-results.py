@@ -9,7 +9,8 @@ EXPECTED = {
     'TutorCoverageTest': 8, 'TutorCoverageValidationTest': 3, 'TutorEngineTest': 15,
     'TutorPlanningTest': 9, 'TutorPlanContractTest': 4, 'PracticeDraftTest': 5,
     'dev.jraghavan.inkread.StudyNotebookStoreTest': 6, 'dev.jraghavan.inkread.WorkspaceRecoveryTest': 8,
-    'dev.jraghavan.inkread.StudyReaderSelectionTest': 9,
+    'dev.jraghavan.inkread.StudyReaderSelectionTest': 10,
+    'dev.jraghavan.inkread.StudyInkInventoryTest': 2,
 }
 root = Path(sys.argv[1])
 total = 0

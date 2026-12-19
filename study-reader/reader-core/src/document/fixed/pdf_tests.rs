@@ -839,3 +839,91 @@ fn study_notebook_renders_all_pages() {
         assert!(pb.bytes().chunks_exact(4).all(|p| p[3] == 255));
     }
 }
+
+#[test]
+fn study_pdf_glyph_locator_real_fixture() {
+    let _s = pdfium_serial();
+    if !host_pdfium_available() {
+        eprintln!("SKIP study_pdf_glyph_locator_real_fixture: host libpdfium UNVERIFIED");
+        return;
+    }
+    let doc = PdfBackend::open(
+        std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/minimal.pdf"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let glyphs = doc.page_chars(0);
+    let first = glyphs
+        .iter()
+        .find(|g| !g.ch.is_whitespace() && g.rect.x1 > g.rect.x0 && g.rect.y1 > g.rect.y0)
+        .unwrap();
+    let x = (first.rect.x0 + first.rect.x1) * 0.5;
+    let y = (first.rect.y0 + first.rect.y1) * 0.5;
+    let rect = NormRect {
+        x0: x,
+        x1: x,
+        y0: y,
+        y1: y,
+    };
+    let locator = doc.study_fixed_range(0, rect, false).expect("exact glyph");
+    let (page, selection) = doc.study_restore_fixed_range(&locator).unwrap();
+    assert_eq!(page, 0);
+    assert_eq!(selection.text, doc.text_in_rect(0, rect).text);
+    assert!(doc
+        .study_restore_fixed_range(&(locator + "wrong"))
+        .is_none());
+}
+
+#[test]
+fn study_pdf_corpus_repeat_render() {
+    let _s = pdfium_serial();
+    if !host_pdfium_available() {
+        eprintln!("SKIP study_pdf_corpus_repeat_render: host libpdfium UNVERIFIED");
+        return;
+    }
+    let fixtures = [
+        (
+            "minimal",
+            include_bytes!("../../../tests/fixtures/minimal.pdf").as_slice(),
+        ),
+        (
+            "links",
+            include_bytes!("../../../tests/fixtures/links.pdf").as_slice(),
+        ),
+        (
+            "outline",
+            include_bytes!("../../../tests/fixtures/outline.pdf").as_slice(),
+        ),
+    ];
+    for (name, bytes) in fixtures {
+        for sample in 0..3 {
+            let timer = std::time::Instant::now();
+            let backend = PdfBackend::open(bytes.to_vec()).unwrap();
+            let open_us = timer.elapsed().as_micros();
+            let mut first = vec![0; 400 * 600 * 4];
+            let mut repeat = vec![0; first.len()];
+            let timer = std::time::Instant::now();
+            backend
+                .render_page(
+                    0,
+                    &mut PixelBuffer::from_rgba(&mut first, 400, 600).unwrap(),
+                )
+                .unwrap();
+            let first_us = timer.elapsed().as_micros();
+            let timer = std::time::Instant::now();
+            backend
+                .render_page(
+                    0,
+                    &mut PixelBuffer::from_rgba(&mut repeat, 400, 600).unwrap(),
+                )
+                .unwrap();
+            let repeat_us = timer.elapsed().as_micros();
+            assert_eq!(first, repeat);
+            assert!(first.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+            println!("CLOSURE_BENCH pdf-{name} {sample} {open_us} {first_us} {repeat_us}");
+        }
+    }
+}

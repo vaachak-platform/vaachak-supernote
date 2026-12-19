@@ -358,7 +358,7 @@ internal class LassoController(private val host: Host) {
                 .getOrNull()?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 8180 }
                 ?.let { "range:$it" }
         } else null
-        showSelectionResult(sel, emptyMsg, captured, range)
+        showSelectionResult(sel, emptyMsg, captured, range ?: fixedRange(captured, sel, x0, y0, x1, y1, false))
     }
 
     /**
@@ -379,7 +379,15 @@ internal class LassoController(private val host: Host) {
                 .getOrNull()?.takeIf { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 8180 }
                 ?.let { "range:$it" }
         } else null
-        showSelectionResult(sel, emptyMsg, captured, range)
+        showSelectionResult(sel, emptyMsg, captured, range ?: fixedRange(captured, sel, sx, sy, ex, ey, true))
+    }
+
+    private fun fixedRange(captured: StudySelectionTarget, sel: Selection, x0: Float, y0: Float, x1: Float, y1: Float, lineSpan: Boolean): String? {
+        if (sel.isEmpty || !valid(captured) || captured.zoom > 1.001f) return null
+        return runCatching {
+            NativeBridge.nativeStudyFixedRange(captured.handle, captured.page, x0, y0, x1, y1, lineSpan)
+                .takeIf { it.startsWith("pdf-glyph-v1:") && it.split(':', limit = 5).last() == sel.text.trim() }
+        }.getOrNull()
     }
 
     /** Render the caught selection's boxes and offer the action sheet — shared by the bbox and

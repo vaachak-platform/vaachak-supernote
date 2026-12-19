@@ -22,5 +22,7 @@ pub mod settings;
 
 // The JNI bridge compiles ONLY under `--features jni-bridge`, so the host gate
 // (`cargo test -p reader-core`) never resolves the `jni` crate (Amendment 1 / RR1-AC3).
+#[cfg(any(test, feature = "jni-bridge"))]
+mod handle_table;
 #[cfg(feature = "jni-bridge")]
 mod jni;

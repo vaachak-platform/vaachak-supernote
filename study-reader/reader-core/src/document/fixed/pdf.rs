@@ -1019,6 +1019,29 @@ impl Document for PdfBackend {
         }
     }
 
+    fn study_fixed_range(&self, page: usize, rect: NormRect, line_span: bool) -> Option<String> {
+        if self.reflow.borrow().is_some() || page >= self.source_page_count() {
+            return None;
+        }
+        text_select::capture_fixed_range(&self.page_chars(page), page, rect, line_span)
+    }
+
+    fn study_restore_fixed_range(&self, locator: &str) -> Option<(usize, TextSelection)> {
+        if self.reflow.borrow().is_some() || locator.len() > 8192 {
+            return None;
+        }
+        let page: usize = locator
+            .strip_prefix("pdf-glyph-v1:")?
+            .split(':')
+            .next()?
+            .parse()
+            .ok()?;
+        if page >= self.source_page_count() {
+            return None;
+        }
+        text_select::restore_fixed_range(&self.page_chars(page), locator)
+    }
+
     fn search_page(&self, page: usize, query: &str) -> Vec<crate::document::SearchMatch> {
         match &*self.reflow.borrow() {
             Some(v) => text_select::find_matches(&v.page_chars(page), query),

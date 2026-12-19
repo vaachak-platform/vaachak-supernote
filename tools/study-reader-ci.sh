@@ -23,13 +23,22 @@ python3 "$ROOT/tools/study-reader-pdfium.py" host "$PWD/build/study-evidence/lib
 export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/study-evidence/notebook.pdf"
 export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/study-evidence/libpdfium.so"
 cargo fmt --all --check
-cargo clippy --locked --workspace -- -D warnings
-cargo clippy --locked -p reader-core --features jni-bridge -- -D warnings
+cargo clippy --locked --workspace --keep-going -- -D warnings
+cargo clippy --locked -p reader-core --features jni-bridge --keep-going -- -D warnings
 cargo test --locked --workspace -- --nocapture 2>&1 | tee build/study-evidence/rust-tests.log
 if grep -q 'host libpdfium UNVERIFIED' build/study-evidence/rust-tests.log; then echo 'PDFium tests skipped' >&2; exit 1; fi
-for name in study_precision_sweep_splits_and_undoes_as_one_edit study_whole_sweep_crosses_between_samples study_sweep_invalid_or_miss_preserves_model study_precision_sweep_removes_dot_and_preserves_miss study_epub_ink_is_layout_partitioned study_source_pin_rejects_foreign_chapter study_source_pin_rejects_missing_glyph study_source_range_rejects_invalid_end study_source_range_endpoints_resolve_after_repagination study_selection_span_refuses_unanchored_glyph study_line_span_pins_follow_clipped_lift_line study_line_span_pins_reject_missing_and_reversed_anchors study_failed_save_blocks_navigation_until_retry study_checked_navigation_preserves_corrupt_destination study_repeated_quarantine_preserves_originals study_repeated_stale_reset_preserves_originals study_epub_rejects_inconsistent_local_header study_zip_image_lookup_prefers_exact_name study_opds_author_without_name_is_safe study_cbz_rejects_inconsistent_local_header study_fontations_bounded_legacy_kerning study_fontations_raster_and_invalid_geometry study_hypher_preserves_utf8_boundaries_and_long_words study_jiff_daily_retains_utc_date study_jiff_opds_retains_utc_date study_font_backend_preserves_old_layout_partition; do
+for name in study_precision_sweep_splits_and_undoes_as_one_edit study_whole_sweep_crosses_between_samples study_sweep_invalid_or_miss_preserves_model study_precision_sweep_removes_dot_and_preserves_miss study_epub_ink_is_layout_partitioned study_source_pin_rejects_foreign_chapter study_source_pin_rejects_missing_glyph study_source_range_rejects_invalid_end study_source_range_endpoints_resolve_after_repagination study_selection_span_refuses_unanchored_glyph study_line_span_pins_follow_clipped_lift_line study_line_span_pins_reject_missing_and_reversed_anchors study_failed_save_blocks_navigation_until_retry study_checked_navigation_preserves_corrupt_destination study_repeated_quarantine_preserves_originals study_repeated_stale_reset_preserves_originals study_epub_rejects_inconsistent_local_header study_zip_image_lookup_prefers_exact_name study_opds_author_without_name_is_safe study_cbz_rejects_inconsistent_local_header study_fontations_bounded_legacy_kerning study_fontations_raster_and_invalid_geometry study_hypher_preserves_utf8_boundaries_and_long_words study_jiff_daily_retains_utc_date study_jiff_opds_retains_utc_date study_font_backend_preserves_old_layout_partition study_fixed_glyph_range_round_trip study_fixed_glyph_range_rejects_drift_and_invalid_indices study_native_handles_refuse_stale_foreign_and_reentrant_access study_native_handle_capacity_is_bounded study_pdf_glyph_locator_real_fixture study_epub_range_reconstructs_after_repagination study_epub_corpus_repeat_render study_pdf_corpus_repeat_render; do
     grep -Eq "test .*::${name} \.\.\. ok" build/study-evidence/rust-tests.log || { echo "Missing mandatory Study native test: $name" >&2; exit 1; }
 done
+python3 - build/study-evidence/rust-tests.log <<'PYCOUNTS'
+import re, sys
+from pathlib import Path
+rows = re.findall(r'test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;', Path(sys.argv[1]).read_text())
+assert rows and sum(int(x[0]) for x in rows) >= 1076, 'Native regression count below baseline'
+assert sum(int(x[1]) for x in rows) == 0, 'Native failures'
+assert sum(int(x[2]) for x in rows) <= 5, 'Additional ignored tests'
+PYCOUNTS
+python3 study-tests/closure-metrics.py corpus build/study-evidence/rust-tests.log build/study-evidence/closure-corpus.json
 cargo metadata --locked --all-features --format-version 1 > build/study-evidence/cargo-metadata.json
 python3 study-tests/verify-maintained-dependencies.py Cargo.lock
 bash scripts/check-licenses.sh
@@ -42,7 +51,7 @@ python3 "$ROOT/tools/study-reader-pdfium.py" android "$DEST/libpdfium.so"
 mv "$DEST/pdfium-notices" build/study-evidence/android-pdfium-notices
 "$TC/llvm-readelf" -h -d --dyn-syms "$DEST/libreader.so" > build/study-evidence/reader-elf.txt
 grep -q 'AArch64' build/study-evidence/reader-elf.txt
-for symbol in nativeHello nativeStudyEraseSweep nativeStudyPagePin nativeStudyJumpPin nativeLineSpanPins; do
+for symbol in nativeHello nativeStudyEraseSweep nativeStudyPagePin nativeStudyJumpPin nativeLineSpanPins nativeStudyFixedRange nativeStudyRestoreFixedRange nativeStudyRestoreReflowRange; do
     grep -q "Java_dev_jraghavan_inkread_NativeBridge_$symbol" build/study-evidence/reader-elf.txt
 done
 # Preserve upstream build stack and locked native source. Debug candidate only.
@@ -52,5 +61,6 @@ APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
 python3 "$ROOT/tools/verify-study-reader.py" "$APK"
 # Mandatory dedicated reader coverage and all-feature registry dependency audit.
 python3 study-tests/qualify-reader.py app/build/reports/kover/reportDebug.xml Cargo.lock build/study-evidence/cargo-metadata.json build/study-evidence/d07-reader-qualification.json
+python3 study-tests/closure-metrics.py patch app/build/reports/kover/reportDebug.xml build/study-evidence/closure-jvm-patch.json
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml

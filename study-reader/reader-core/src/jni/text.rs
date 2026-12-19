@@ -16,7 +16,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeWordAt<'loc
     y: jfloat,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let sel = session.word_at(target, x, y).unwrap_or_default();
         env.byte_array_from_slice(&encode_selection_wire(&sel))
@@ -37,7 +37,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeTextInRect<
     y1: jfloat,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let sel = session.text_in_rect(target, NormRect { x0, y0, x1, y1 });
         env.byte_array_from_slice(&encode_selection_wire(&sel))
@@ -62,7 +62,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeTextLineSpa
     ey: jfloat,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let sel = session.text_line_span(target, (sx, sy), (ex, ey));
         env.byte_array_from_slice(&encode_selection_wire(&sel))
@@ -87,7 +87,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSelectionPi
     y1: jfloat,
 ) -> JString<'local> {
     env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let json = match session.selection_pins(target, NormRect { x0, y0, x1, y1 }) {
             // PageRange serializes to exactly `{"start":{…},"end":{…}}` (primitive-only → infallible);
@@ -117,7 +117,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeLineSpanPin
     ey: jfloat,
 ) -> JString<'local> {
     env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let json = usize::try_from(page)
             .ok()
             .and_then(|target| session.line_span_pins(target, (sx, sy), (ex, ey)))
@@ -142,7 +142,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSearchPage<
     query: JString<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let query: String = query.try_to_string(env)?;
         let target = if page < 0 { 0usize } else { page as usize };
         let matches = session.search_page(target, &query);
@@ -160,7 +160,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDictOpen<'l
     env.with_env(|env| -> jni::errors::Result<jlong> {
         let path: String = path.try_to_string(env)?;
         match Dict::open(&path) {
-            Ok(d) => Ok(Box::into_raw(Box::new(d)) as jlong),
+            Ok(d) => register_dict(d).map_err(|e| throw(env, &e)),
             Err(e) => Err(throw(
                 env,
                 &CoreError::Persistence(format!("dict open {path}: {e}")),
@@ -176,15 +176,8 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDictClose<'
     _class: JClass<'local>,
     handle: jlong,
 ) {
-    env.with_env(|_env| -> jni::errors::Result<()> {
-        if handle != 0 {
-            // SAFETY: a non-zero handle is a Box<Dict> from nativeDictOpen; reclaim + drop it. The
-            // shell zeroes its field on close, so a double-close never reaches here with the same value.
-            unsafe {
-                drop(Box::from_raw(handle as *mut Dict));
-            }
-        }
-        Ok(())
+    env.with_env(|env| -> jni::errors::Result<()> {
+        close_dict(handle).map_err(|e| throw(env, &e))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
@@ -198,7 +191,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDefine<'loc
     langs_csv: JString<'local>,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let dict = unsafe { dict_ref(dict_handle) }.map_err(|e| throw(env, &e))?;
+        borrow_dict!(env, dict_handle, dict);
         let word: String = word.try_to_string(env)?;
         let langs_csv: String = langs_csv.try_to_string(env)?;
         let langs: Vec<&str> = langs_csv
@@ -223,7 +216,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDictImport<
     syn: jboolean,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let dict = unsafe { dict_ref(dict_handle) }.map_err(|e| throw(env, &e))?;
+        borrow_dict!(env, dict_handle, dict);
         let dir: String = stardict_dir.try_to_string(env)?;
         let lang: String = lang.try_to_string(env)?;
         if lang.trim().is_empty() {
@@ -253,7 +246,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDictForget<
     lang: JString<'local>,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let dict = unsafe { dict_ref(dict_handle) }.map_err(|e| throw(env, &e))?;
+        borrow_dict!(env, dict_handle, dict);
         let lang: String = lang.try_to_string(env)?;
         match dict.forget(&lang) {
             Ok(n) => Ok(n as jint),
@@ -276,13 +269,82 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDictPut<'lo
     defn: JString<'local>,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let dict = unsafe { dict_ref(dict_handle) }.map_err(|e| throw(env, &e))?;
+        borrow_dict!(env, dict_handle, dict);
         let lang: String = lang.try_to_string(env)?;
         let headword: String = headword.try_to_string(env)?;
         let defn: String = defn.try_to_string(env)?;
         dict.put_entry(&lang, &headword, &defn)
             .map_err(|e| throw(env, &CoreError::Persistence(format!("dict put: {e}"))))?;
         Ok(())
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// Exact Study PDF range, separate from the inherited EPUB pin ABI.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyFixedRange<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    page: jint,
+    x0: jfloat,
+    y0: jfloat,
+    x1: jfloat,
+    y1: jfloat,
+    line_span: jboolean,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        borrow_session!(env, handle, session);
+        let locator = usize::try_from(page)
+            .ok()
+            .and_then(|page| {
+                session.study_fixed_range(page, NormRect { x0, y0, x1, y1 }, line_span != 0)
+            })
+            .unwrap_or_default();
+        env.new_string(locator)
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyRestoreFixedRange<
+    'local,
+>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    locator: JString<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
+        borrow_session!(env, handle, session);
+        let locator: String = locator.try_to_string(env)?;
+        let selection = session
+            .study_restore_fixed_range(&locator)
+            .map_err(|e| throw(env, &e))?
+            .unwrap_or_default();
+        env.byte_array_from_slice(&encode_selection_wire(&selection))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyRestoreReflowRange<
+    'local,
+>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    locator: JString<'local>,
+) -> JByteArray<'local> {
+    env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
+        borrow_session!(env, handle, session);
+        let locator: String = locator.try_to_string(env)?;
+        let selection = session
+            .study_restore_reflow_range(&locator)
+            .map_err(|e| throw(env, &e))?
+            .unwrap_or_default();
+        env.byte_array_from_slice(&encode_selection_wire(&selection))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

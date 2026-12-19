@@ -45,6 +45,77 @@ impl ReaderSession {
         self.document.line_span_pins(page, start, end)
     }
 
+    /// Capture exact fixed PDF glyph indices using the current fitted viewport only.
+    pub fn study_fixed_range(
+        &self,
+        page: usize,
+        rect: NormRect,
+        line_span: bool,
+    ) -> Option<String> {
+        if page != self.page
+            || self.crop_auto
+            || self.zoom > 1.0 + 1e-3
+            || ![rect.x0, rect.y0, rect.x1, rect.y1]
+                .iter()
+                .all(|v| v.is_finite())
+        {
+            return None;
+        }
+        // Mapping both endpoints independently preserves the lift direction of a line span.
+        let mapped = if let Some(t) = self.view_transform() {
+            let (x0, y0) = view_to_page_pt((rect.x0, rect.y0), t);
+            let (x1, y1) = view_to_page_pt((rect.x1, rect.y1), t);
+            NormRect { x0, y0, x1, y1 }
+        } else {
+            rect
+        };
+        self.document.study_fixed_range(page, mapped, line_span)
+    }
+
+    /// Check exact excerpt and destination ink before changing page; return viewport boxes.
+    pub fn study_restore_fixed_range(
+        &mut self,
+        locator: &str,
+    ) -> CoreResult<Option<TextSelection>> {
+        let Some((page, selection)) = self.document.study_restore_fixed_range(locator) else {
+            return Ok(None);
+        };
+        if page >= self.page_count() || self.crop_auto || self.zoom > 1.0 + 1e-3 {
+            return Ok(None);
+        }
+        self.study_jump_to_page_checked(page)?;
+        Ok(Some(match self.view_transform() {
+            Some(t) => map_selection_to_view(selection, t),
+            None => selection,
+        }))
+    }
+
+    /// Reconstruct the first visible page of a checked EPUB range, possibly repaginated.
+    pub fn study_restore_reflow_range(
+        &mut self,
+        locator: &str,
+    ) -> CoreResult<Option<TextSelection>> {
+        if locator.len() > 8192 || self.zoom > 1.0 + 1e-3 || self.crop_auto {
+            return Ok(None);
+        }
+        let Some(json) = locator.strip_prefix("range:") else {
+            return Ok(None);
+        };
+        let range: crate::position::PageRange = serde_json::from_str(json)
+            .map_err(|e| CoreError::CorruptDocument(format!("source range: {e}")))?;
+        let Some((page, selection)) = self.document.study_restore_reflow_range(&range) else {
+            return Ok(None);
+        };
+        if page >= self.page_count() {
+            return Ok(None);
+        }
+        self.study_jump_to_page_checked(page)?;
+        Ok(Some(match self.view_transform() {
+            Some(t) => map_selection_to_view(selection, t),
+            None => selection,
+        }))
+    }
+
     /// Apply a navigation gesture: move the position (clamped at the document ends), then
     /// delegate to the policy's `on_page_turn` for the refresh stream (Amendment 6).
     ///

@@ -2,6 +2,7 @@
 package dev.jraghavan.inkread
 
 import org.vaachak.study.core.ReaderEdition
+import org.vaachak.study.core.PdfGlyphLocator
 import org.vaachak.study.core.ReaderSourceAnchor
 
 /** Captured page and viewport identity. Never reuse a queued selection on another view. */
@@ -31,8 +32,13 @@ internal data class StudyExcerpt(val text: String, val source: ReaderSourceAncho
             require(validText(value))
             val edition = ReaderEdition("local", id, id.substringBeforeLast('.'))
             val source = if (id.endsWith(".pdf")) {
-                require(location.startsWith("pdf-page:"))
-                ReaderSourceAnchor.Pdf(edition, location.removePrefix("pdf-page:").toInt(), true)
+                if (location.startsWith("pdf-glyph-v1:")) {
+                    require(location.split(':', limit = 5).last() == value)
+                    ReaderSourceAnchor.Pdf(edition, PdfGlyphLocator.page(location), true, location)
+                } else {
+                    require(location.startsWith("pdf-page:"))
+                    ReaderSourceAnchor.Pdf(edition, location.removePrefix("pdf-page:").toInt(), true)
+                }
             } else {
                 require(location.startsWith("pin:") || location.startsWith("range:"))
                 ReaderSourceAnchor.Epub(edition, location)

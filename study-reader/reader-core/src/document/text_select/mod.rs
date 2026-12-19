@@ -10,13 +10,16 @@
 // range. The shared vocabulary — the geometry types, the character predicates, and the line/glyph
 // helpers every group leans on — stays here, and each submodule opens with `use super::*`.
 mod columns;
+mod fixed_range;
 mod search;
 mod span;
 mod word;
 
 // The module's public surface is unchanged by the split: callers still write
 // `text_select::word_at(..)`, not `text_select::word::word_at(..)`.
+pub(crate) use fixed_range::{capture_fixed_range, restore_fixed_range};
 pub use search::find_matches;
+pub(crate) use span::selection_from_glyphs;
 pub use span::{anchored_line_span, anchored_span, text_in_rect, text_line_span};
 pub use word::word_at;
 

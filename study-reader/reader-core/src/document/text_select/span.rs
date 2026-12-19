@@ -19,6 +19,11 @@ pub fn text_in_rect(chars: &[CharBox], rect: NormRect) -> TextSelection {
         .iter()
         .filter(|c| glyph_selected(&rect, &c.rect))
         .collect();
+    selection_from_glyphs(selected)
+}
+
+/// Assemble selected glyphs in their existing reading order, without geometry-based widening.
+pub(crate) fn selection_from_glyphs(selected: Vec<&CharBox>) -> TextSelection {
     if selected.is_empty() {
         return TextSelection::default();
     }
@@ -130,7 +135,7 @@ pub fn anchored_line_span(
     Some((first, last))
 }
 
-fn line_span_impl(
+pub(super) fn line_span_impl(
     chars: &[CharBox],
     start: (f32, f32),
     end: (f32, f32),

@@ -4,6 +4,7 @@ import hashlib, json, os, shutil, sys, tarfile, tempfile, urllib.request
 from pathlib import Path
 TAG='chromium/7881'
 ANDROID_SHA='d043f50a7ab42c91b6dfa98a1bcbd64b77cf27532991f331318a357bcf7cb363'
+ANDROID_ARCHIVE_SHA='sha256:16d23bb86c4188d59326dc509938f59df3c417ecfdd3d2ca2f160dc5bd49a839'
 mode, output=sys.argv[1:]; output=Path(output)
 asset_name={'host':'pdfium-linux-x64.tgz','android':'pdfium-android-arm64.tgz'}[mode]
 url='https://api.github.com/repos/bblanchon/pdfium-binaries/releases/tags/chromium%2F7881'
@@ -18,6 +19,7 @@ with urllib.request.urlopen(request,timeout=60) as f:
 assert release['tag_name']==TAG
 assets=[a for a in release['assets'] if a['name']==asset_name]; assert len(assets)==1
 asset=assets[0]; digest=asset.get('digest',''); assert digest and digest.startswith('sha256:')
+if mode=='android': assert digest==ANDROID_ARCHIVE_SHA
 assert asset['browser_download_url'].startswith('https://github.com/bblanchon/pdfium-binaries/releases/download/')
 with tempfile.TemporaryDirectory() as d:
     tar=Path(d)/'pdfium.tgz'; h=hashlib.sha256(); count=0

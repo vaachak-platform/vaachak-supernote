@@ -11,8 +11,8 @@ import java.nio.ByteOrder
  * it speaks the versioned wire formats below, and the Kotlin adapters do the device work.
  *
  * Handle model (Amendment 2): [nativeOpenDocument] returns an opaque `long`; the caller
- * holds it and passes it back. Only [nativeCloseDocument] frees it; callers MUST zero their
- * stored handle on close so a double-close is a no-op.
+ * holds it and passes it back on the owning engine thread. [nativeCloseDocument] invalidates
+ * the token; callers also zero their stored handle. Stale or cross-thread access is rejected.
  */
 object NativeBridge {
     init {
@@ -63,6 +63,9 @@ object NativeBridge {
     /** Persist the current reading position (RR12-FR3); store-less session = no-op. */
     external fun nativeStudyPagePin(handle: Long): String
     external fun nativeStudyJumpPin(handle: Long, pin: String): Boolean
+    external fun nativeStudyFixedRange(handle: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, lineSpan: Boolean): String
+    external fun nativeStudyRestoreFixedRange(handle: Long, locator: String): ByteArray
+    external fun nativeStudyRestoreReflowRange(handle: Long, locator: String): ByteArray
 
     external fun nativeSavePosition(handle: Long)
 
