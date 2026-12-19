@@ -33,7 +33,9 @@ impl ReaderSession {
     ) -> Option<(crate::position::PinPosition, crate::position::PinPosition)> {
         if page != self.page
             || self.zoom > 1.0 + 1e-3
-            || ![start.0, start.1, end.0, end.1].iter().all(|v| v.is_finite())
+            || ![start.0, start.1, end.0, end.1]
+                .iter()
+                .all(|v| v.is_finite())
         {
             return None;
         }

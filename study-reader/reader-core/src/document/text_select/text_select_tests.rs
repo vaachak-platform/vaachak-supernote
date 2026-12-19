@@ -818,7 +818,6 @@ fn study_selection_span_refuses_unanchored_glyph() {
     assert!(anchored_span(&chars, rect).is_none());
 }
 
-
 #[test]
 fn study_line_span_pins_follow_clipped_lift_line() {
     let mut chars = anchored_line("alpha beta", 0, 0);

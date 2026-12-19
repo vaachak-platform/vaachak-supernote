@@ -106,9 +106,10 @@ pub fn anchored_line_span(
     let anchors: Vec<_> = anchors.into_iter().collect::<Option<_>>()?;
     let first = *anchors.first()?;
     let last = *anchors.last()?;
-    if anchors.windows(2).any(|pair| {
-        pair[0].char_offset >= pair[1].char_offset || pair[0].block > pair[1].block
-    }) {
+    if anchors
+        .windows(2)
+        .any(|pair| pair[0].char_offset >= pair[1].char_offset || pair[0].block > pair[1].block)
+    {
         return None;
     }
     // A confined column can omit visible glyphs between the endpoints. A pair of pins
