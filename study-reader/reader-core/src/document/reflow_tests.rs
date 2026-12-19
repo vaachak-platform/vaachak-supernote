@@ -2046,3 +2046,53 @@ fn study_source_range_endpoints_resolve_after_repagination() {
     assert!(b.study_resolve_pin(&end).is_some());
     assert_eq!((char_at(&b, &start), char_at(&b, &end)), before);
 }
+
+#[test]
+fn study_epub_range_reconstructs_after_repagination() {
+    let backend = EpubBackend::open(SAMPLE.to_vec(), vp(400, 600)).unwrap();
+    let _ = render(&backend, 0, 400, 600);
+    let (start, end) = backend
+        .selection_pins(
+            0,
+            NormRect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 1.0,
+                y1: 0.5,
+            },
+        )
+        .unwrap();
+    let range = crate::position::PageRange::new(start, end);
+    backend.set_text_scale(1.7, 0).unwrap();
+    let (page, selection) = backend.study_restore_reflow_range(&range).unwrap();
+    assert_eq!(Some(page), backend.study_resolve_pin(&range.start));
+    assert!(!selection.is_empty());
+    assert!(!selection.boxes.is_empty());
+    let mut invalid = range;
+    invalid.end.chapter_id = "foreign".into();
+    assert!(backend.study_restore_reflow_range(&invalid).is_none());
+}
+
+#[test]
+fn study_epub_corpus_repeat_render() {
+    for (name, bytes) in [
+        ("sample", SAMPLE),
+        ("styled", STYLED),
+        ("illustrated", ILLUSTRATED),
+    ] {
+        for sample in 0..3 {
+            let timer = std::time::Instant::now();
+            let backend = EpubBackend::open(bytes.to_vec(), vp(400, 600)).unwrap();
+            let open_us = timer.elapsed().as_micros();
+            let timer = std::time::Instant::now();
+            let first = render(&backend, 0, 400, 600);
+            let first_us = timer.elapsed().as_micros();
+            let timer = std::time::Instant::now();
+            let repeat = render(&backend, 0, 400, 600);
+            let repeat_us = timer.elapsed().as_micros();
+            assert_eq!(first, repeat);
+            assert!(first.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+            println!("CLOSURE_BENCH epub-{name} {sample} {open_us} {first_us} {repeat_us}");
+        }
+    }
+}

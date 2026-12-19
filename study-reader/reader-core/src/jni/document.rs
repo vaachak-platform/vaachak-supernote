@@ -74,7 +74,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOpenDocumen
             DocFormat::Pdf => ReaderSession::open_pdf(bytes, caps, viewport),
         };
         match opened {
-            Ok(session) => Ok(Box::into_raw(Box::new(session)) as jlong),
+            Ok(session) => register_session(session).map_err(|e| throw(env, &e)),
             Err(e) => Err(throw(env, &e)),
         }
     })
@@ -196,7 +196,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOpenDocumen
                 // Report pagination progress (and accept cancellation) for whatever this document
                 // lays out from here on (#161).
                 session.set_pagination_progress(Box::new(AtomicPaginationProgress));
-                Ok(Box::into_raw(Box::new(session)) as jlong)
+                register_session(session).map_err(|e| throw(env, &e))
             }
             Err(e) => Err(throw(env, &e)),
         }
@@ -206,7 +206,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOpenDocumen
 
 // =====================================================================================
 // nativeCloseDocument(handle) — frees the session. Null-safe + double-close tolerant.
-// The ONLY place that takes ownership (Box::from_raw) — Amendment 2.
+// Releases the typed token; an in-flight borrow prevents close.
 // =====================================================================================
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeCloseDocument<'local>(
@@ -214,16 +214,8 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeCloseDocume
     _class: JClass<'local>,
     handle: jlong,
 ) {
-    env.with_env(|_env| -> jni::errors::Result<()> {
-        if handle != 0 {
-            // SAFETY: a non-zero handle is a Box we created in open; reclaiming it here drops
-            // the session. The shell zeroes its field on close so it never calls us twice
-            // with the same non-zero value (double-close becomes a no-op).
-            unsafe {
-                drop(Box::from_raw(handle as *mut ReaderSession));
-            }
-        }
-        Ok(())
+    env.with_env(|env| -> jni::errors::Result<()> {
+        close_session(handle).map_err(|e| throw(env, &e))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
@@ -241,9 +233,10 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOnTrimMemor
     level: jint,
 ) {
     env.with_env(|_env| -> jni::errors::Result<()> {
-        if handle != 0 {
-            // SAFETY: borrowed, not owned (Amendment 2).
-            let session = unsafe { &mut *(handle as *mut ReaderSession) };
+        if let Ok(cell) = session_cell(handle) {
+            let Ok(mut session) = cell.try_borrow_mut() else {
+                return Ok(());
+            };
             session.on_trim_memory(TrimLevel::from_code(level));
         }
         Ok(())
@@ -261,8 +254,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativePageCount<'
     handle: jlong,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.page_count() as jint)
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -296,7 +288,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDocTitle<'l
     handle: jlong,
 ) -> JString<'local> {
     env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         env.new_string(session.metadata().title.unwrap_or_default())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -310,7 +302,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeDocAuthor<'
     handle: jlong,
 ) -> JString<'local> {
     env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         env.new_string(session.metadata().author.unwrap_or_default())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -331,7 +323,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeRenderPage<
     buffer: JByteBuffer<'local>,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
 
         let addr = env.get_direct_buffer_address(&buffer)?;
         let cap = env.get_direct_buffer_capacity(&buffer)?;
@@ -368,7 +360,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativePrefetchPag
     page: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let _ = session.prefetch_page(page.max(0) as usize); // best-effort; never throws
         Ok(())
     })
@@ -388,7 +380,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeOnGesture<'
     code: jint,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let gesture = Gesture::from_code(code).ok_or_else(|| {
             throw(
                 env,
@@ -416,8 +408,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSavePositio
     handle: jlong,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.save_position().map_err(|e| throw(env, &e))?;
         Ok(())
     })
@@ -435,8 +426,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeCurrentPage
     handle: jlong,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.current_page() as jint)
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -454,8 +444,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeToc<'local>
     handle: jlong,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let bytes = encode_toc_wire(&session.toc());
         env.byte_array_from_slice(&bytes)
     })
@@ -475,8 +464,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativePageLinks<'
     page: jint,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let bytes = encode_links_wire(&session.page_links(target));
         env.byte_array_from_slice(&bytes)
@@ -497,8 +485,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeJumpToPage<
     page: jint,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let commands = session
             .study_jump_to_page_checked(target)
@@ -516,7 +503,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyPagePi
     handle: jlong,
 ) -> JString<'local> {
     env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         env.new_string(session.study_page_pin())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -530,7 +517,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyJumpPi
     pin: JString<'local>,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let pin: String = pin.try_to_string(env)?;
         let changed = session.study_jump_pin(&pin).map_err(|e| throw(env, &e))?;
         Ok(jboolean::from(changed))

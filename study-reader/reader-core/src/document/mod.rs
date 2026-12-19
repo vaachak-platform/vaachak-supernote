@@ -686,6 +686,24 @@ pub trait Document {
         TextSelection::default()
     }
 
+    /// First visible page of a validated reflow selection range. No approximate page lookup.
+    fn study_restore_reflow_range(
+        &self,
+        _range: &crate::position::PageRange,
+    ) -> Option<(usize, TextSelection)> {
+        None
+    }
+
+    /// Fixed-layout Study glyph range, or no exact locator for unsupported documents.
+    fn study_fixed_range(&self, _page: usize, _rect: NormRect, _line_span: bool) -> Option<String> {
+        None
+    }
+
+    /// Resolve a fixed-layout range without mutating the current reader state.
+    fn study_restore_fixed_range(&self, _locator: &str) -> Option<(usize, TextSelection)> {
+        None
+    }
+
     /// Find `query` on `page` (case-insensitive, whitespace-normalized substring) — RR2 in-document
     /// search. Returns one [`SearchMatch`] per occurrence (highlight boxes + context snippet) in
     /// reading order. The shell drives this page-by-page so the scan stays memory-bounded (RR19).

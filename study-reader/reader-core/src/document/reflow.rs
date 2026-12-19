@@ -1149,6 +1149,38 @@ impl Document for EpubBackend {
         Some(EpubBackend::pin_to_page(self, pin))
     }
 
+    fn study_restore_reflow_range(
+        &self,
+        range: &crate::position::PageRange,
+    ) -> Option<(usize, TextSelection)> {
+        if range.start.chapter_index != range.end.chapter_index
+            || range.start.chapter_id != range.end.chapter_id
+            || range.start > range.end
+        {
+            return None;
+        }
+        let first_page = self.study_resolve_pin(&range.start)?;
+        let last_page = self.study_resolve_pin(&range.end)?;
+        if last_page < first_page || last_page - first_page > 32 {
+            return None;
+        }
+        let glyphs = self.page_chars(first_page);
+        let start = usize::try_from(range.start.text_offset).ok()?;
+        let end = usize::try_from(range.end.text_offset).ok()?;
+        let selected: Vec<_> = glyphs
+            .iter()
+            .filter(|glyph| {
+                glyph
+                    .anchor
+                    .is_some_and(|a| (start..=end).contains(&a.char_offset))
+                    && glyph.rect.x1 > glyph.rect.x0
+                    && glyph.rect.y1 > glyph.rect.y0
+            })
+            .collect();
+        let selection = text_select::selection_from_glyphs(selected);
+        (!selection.is_empty() && selection.text.len() <= 8192).then_some((first_page, selection))
+    }
+
     fn line_span_pins(
         &self,
         page: usize,

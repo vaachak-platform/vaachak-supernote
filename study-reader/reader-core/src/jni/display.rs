@@ -20,7 +20,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetZoom<'lo
     pan_y: jfloat,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_zoom(zoom, pan_x, pan_y);
         Ok(())
     })
@@ -37,7 +37,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetContrast
     step: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_contrast(u8::try_from(step.max(0)).unwrap_or(u8::MAX));
         Ok(())
     })
@@ -54,7 +54,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetNight<'l
     on: jboolean,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_night(on);
         Ok(())
     })
@@ -71,7 +71,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetFit<'loc
     mode: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_fit(crate::document::FitMode::from_code(mode));
         Ok(())
     })
@@ -88,7 +88,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetRenderQu
     q: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_render_quality(u8::try_from(q.max(0)).unwrap_or(u8::MAX));
         Ok(())
     })
@@ -106,7 +106,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetCrop<'lo
     margin_step: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.set_crop_auto(auto != 0);
         session.set_crop_margin(u8::try_from(margin_step.max(0)).unwrap_or(u8::MAX));
         Ok(())
@@ -128,7 +128,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetViewport
     dpi: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let viewport = read_viewport(env, width, height, dpi)?;
         if !session.study_viewport_allowed(viewport) {
             return Err(throw(
@@ -153,7 +153,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetTextScal
     scale: jfloat,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_text_scale(scale) {
             Ok(session.current_page() as jint)
         } else {
@@ -173,7 +173,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetFont<'lo
     font_id: jint,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_font(font_id) {
             Ok(session.current_page() as jint)
         } else {
@@ -277,7 +277,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetLineSpac
     mult: jfloat,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_line_spacing(mult) {
             Ok(session.current_page() as jint)
         } else {
@@ -296,7 +296,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeEffectiveCo
     handle: jlong,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.effective_columns())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -312,7 +312,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetColumns<
     columns: jint,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_columns(columns) {
             Ok(session.current_page() as jint)
         } else {
@@ -332,7 +332,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetAlignmen
     code: jint,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_alignment(code) {
             Ok(session.current_page() as jint)
         } else {
@@ -399,7 +399,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetTypograp
     margin_pct: jint,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_typography(
             scale,
             font_id,
@@ -427,7 +427,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetMargin<'
     margin_pct: jint,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_margin(margin_pct) {
             Ok(session.current_page() as jint)
         } else {
@@ -446,7 +446,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSupportsRef
     handle: jlong,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.supports_reflow())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -462,7 +462,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeIsMagnifiab
     handle: jlong,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         Ok(session.is_magnifiable())
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -480,7 +480,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeSetReflow<'
     on: jboolean,
 ) -> jint {
     env.with_env(|env| -> jni::errors::Result<jint> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         if session.set_reflow(on) {
             Ok(session.current_page() as jint)
         } else {

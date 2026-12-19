@@ -9,10 +9,9 @@
 //!   and returns a sentinel default.
 //!
 //! ## Handle model (Amendment 2)
-//! The document handle is a `jlong` = `Box::into_raw(Box::new(ReaderSession)) as jlong`.
-//! Every handle-taking export checks `!= 0` and reconstructs `&mut *(h as *mut _)` **without**
-//! taking ownership. **Only** [`Java_..._nativeCloseDocument`] does `Box::from_raw`; it is
-//! null-safe and tolerates a double-close (the shell zeroes its handle field on close).
+//! Handles are opaque, non-reused tokens in typed thread-local tables. A native call holds a
+//! checked borrow for its full lifetime; stale, cross-thread, cross-type and reentrant access
+//! cannot reconstruct a pointer. Close is idempotent and rejects in-flight operations.
 //!
 //! ## Render buffer (Amendment 5)
 //! The shell passes a direct `java.nio.ByteBuffer`; we form a `&mut [u8]` from its address
@@ -54,12 +53,6 @@ use inkread_dict::import::import_stardict;
 //
 // Everything below this point is shared: the panic/throw conversion, the handle reconstruction, and
 // the array marshalling. Each submodule opens with `use super::*` and adds nothing of its own.
-mod display;
-mod document;
-mod ink;
-mod lasso;
-mod services;
-mod text;
 
 /// Throw a Java `RuntimeException` for a [`CoreError`] (status code prefixed) so the shell
 /// surfaces it; returns `jni::errors::Error` so the `with_env` closure short-circuits.
@@ -73,28 +66,66 @@ fn throw(env: &mut Env<'_>, e: &CoreError) -> jni::errors::Error {
     jni::errors::Error::JavaException
 }
 
-/// Reconstruct a borrowed `&mut ReaderSession` from a non-null handle (Amendment 2).
-///
-/// # Safety
-/// `handle` must be a value previously returned by `nativeOpenDocument` and not yet closed.
-unsafe fn session_mut<'a>(handle: jlong) -> CoreResult<&'a mut ReaderSession> {
-    if handle == 0 {
-        return Err(CoreError::InvalidArgument("null document handle".into()));
-    }
-    Ok(&mut *(handle as *mut ReaderSession))
+use crate::handle_table::HandleTable;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+thread_local! {
+    static SESSIONS: RefCell<HandleTable<ReaderSession>> = RefCell::new(HandleTable::new());
+    static DICTIONARIES: RefCell<HandleTable<Dict>> = RefCell::new(HandleTable::new());
 }
 
-/// Reconstruct a borrowed `&Dict` from a non-null dictionary handle (RR12 / D3). Lookup is `&self`,
-/// so a shared reference suffices; the handle is a `Box<Dict>` from `nativeDictOpen`.
-///
-/// # Safety
-/// `handle` must be a value previously returned by `nativeDictOpen` and not yet closed.
-unsafe fn dict_ref<'a>(handle: jlong) -> CoreResult<&'a Dict> {
-    if handle == 0 {
-        return Err(CoreError::InvalidArgument("null dictionary handle".into()));
-    }
-    Ok(&*(handle as *const Dict))
+fn register_session(value: ReaderSession) -> CoreResult<jlong> {
+    SESSIONS.with(|table| table.borrow_mut().insert(value))
 }
+fn session_cell(handle: jlong) -> CoreResult<Rc<RefCell<ReaderSession>>> {
+    SESSIONS.with(|table| table.borrow().get(handle))
+}
+fn close_session(handle: jlong) -> CoreResult<()> {
+    SESSIONS.with(|table| table.borrow_mut().close(handle))
+}
+fn register_dict(value: Dict) -> CoreResult<jlong> {
+    DICTIONARIES.with(|table| table.borrow_mut().insert(value))
+}
+fn dict_cell(handle: jlong) -> CoreResult<Rc<RefCell<Dict>>> {
+    DICTIONARIES.with(|table| table.borrow().get(handle))
+}
+fn close_dict(handle: jlong) -> CoreResult<()> {
+    DICTIONARIES.with(|table| table.borrow_mut().close(handle))
+}
+
+// Locals live in the JNI closure, so the checked borrow cannot escape the call.
+macro_rules! borrow_session {
+    ($env:ident, $handle:ident, $session:ident) => {
+        let cell = session_cell($handle).map_err(|e| throw($env, &e))?;
+        let mut borrowed = cell.try_borrow_mut().map_err(|_| {
+            throw(
+                $env,
+                &CoreError::InvalidArgument("native session in use".into()),
+            )
+        })?;
+        let $session = &mut *borrowed;
+    };
+}
+macro_rules! borrow_dict {
+    ($env:ident, $handle:ident, $dict:ident) => {
+        let cell = dict_cell($handle).map_err(|e| throw($env, &e))?;
+        let borrowed = cell.try_borrow_mut().map_err(|_| {
+            throw(
+                $env,
+                &CoreError::InvalidArgument("native dictionary in use".into()),
+            )
+        })?;
+        let $dict = &*borrowed;
+    };
+}
+
+mod display;
+mod document;
+mod ink;
+mod lasso;
+mod services;
+mod text;
 
 // Pagination progress + cancel (#161).
 //

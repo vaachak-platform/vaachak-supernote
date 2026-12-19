@@ -17,7 +17,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeAttachInkSt
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         // SAFETY: borrowed, not owned (Amendment 2).
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let doc_path: String = doc_path.try_to_string(env)?;
         let environment: String = environment.try_to_string(env)?;
         session
@@ -40,7 +40,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeExportPdf<'
     flatten: jboolean,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let out_path: String = out_path.try_to_string(env)?;
         session
             .export_pdf(&out_path, flatten)
@@ -61,7 +61,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkBeginStr
     created_at_ms: jlong,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         // Validate, don't truncate: `tool as u8` would silently fold 256 → Pen, 258 → Eraser.
         let tool = u8::try_from(tool)
             .ok()
@@ -96,7 +96,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkAddPoint
     timestamp_ms: jint,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         // NaN tilt means "not reported"; the model also drops any non-finite tilt to None.
         let tx = if tilt_x.is_nan() { None } else { Some(tilt_x) };
         let ty = if tilt_y.is_nan() { None } else { Some(tilt_y) };
@@ -120,7 +120,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkAddPoint
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         let pts = read_f32_array(env, &xy)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.ink_add_points(&pts).map_err(|e| throw(env, &e))?;
         Ok(())
     })
@@ -134,7 +134,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkEndStrok
     handle: jlong,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.ink_end_stroke().map_err(|e| throw(env, &e))?;
         Ok(())
     })
@@ -154,7 +154,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSetDefer
     deferred: jboolean,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session
             .set_autosave_deferred(deferred)
             .map_err(|e| throw(env, &e))?;
@@ -171,7 +171,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkStrokesF
     page: jint,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let bytes = session
             .ink_strokes_wire(target)
@@ -190,7 +190,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkPages<'l
     handle: jlong,
 ) -> JIntArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JIntArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let pages: Vec<jint> = session
             .ink_pages()
             .map_err(|e| throw(env, &e))?
@@ -212,7 +212,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkStrokesF
     page: jint,
 ) -> JByteArray<'local> {
     env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let target = if page < 0 { 0usize } else { page as usize };
         let bytes = session.ink_draw_wire(target).map_err(|e| throw(env, &e))?;
         env.byte_array_from_slice(&bytes)
@@ -227,7 +227,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkUndo<'lo
     handle: jlong,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let changed = session.ink_undo().map_err(|e| throw(env, &e))?;
         Ok(jboolean::from(changed))
     })
@@ -241,7 +241,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkRedo<'lo
     handle: jlong,
 ) -> jboolean {
     env.with_env(|env| -> jni::errors::Result<jboolean> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let changed = session.ink_redo().map_err(|e| throw(env, &e))?;
         Ok(jboolean::from(changed))
     })
@@ -255,7 +255,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeInkSave<'lo
     handle: jlong,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         session.save_ink().map_err(|e| throw(env, &e))?;
         Ok(())
     })
@@ -279,7 +279,7 @@ pub extern "system" fn Java_dev_jraghavan_inkread_NativeBridge_nativeStudyEraseS
             ));
         }
         let pts = read_f32_array(env, &xy)?;
-        let session = unsafe { session_mut(handle) }.map_err(|e| throw(env, &e))?;
+        borrow_session!(env, handle, session);
         let changed = session
             .study_erase_sweep(&pts, radius, precision)
             .map_err(|e| throw(env, &e))?;

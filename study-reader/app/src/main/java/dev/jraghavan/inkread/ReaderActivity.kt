@@ -838,6 +838,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private fun selectionTarget() = StudySelectionTarget(docHandle, studyGeneration, currentPage,
         viewW, viewH, zoom, panX, panY, tool.name, 0L)
 
+    private var sourceRangeHighlight: Pair<Int, List<SelBox>>? = null
+
     private fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) {
         if (closingStudy || !lasso.valid(target)) return
         if (!StudyExcerpt.validText(text)) {
@@ -852,8 +854,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 require(lasso.valid(target) && NativeBridge.nativeCurrentPage(target.handle) == target.page)
                 val id = currentBookId
                 val location = when {
-                    id.endsWith(".pdf") && !reflowOn -> "pdf-page:${target.page}"
-                    id.endsWith(".epub") -> range ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
+                    id.endsWith(".pdf") && !reflowOn -> range?.takeIf { it.startsWith("pdf-glyph-v1:") } ?: "pdf-page:${target.page}"
+                    id.endsWith(".epub") -> range?.takeIf { it.startsWith("range:") } ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
                     else -> error("Unsupported source")
                 }
                 val excerpt = StudyExcerpt.create(text, id, location)
@@ -1127,9 +1129,15 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     .getString(bookId, null)?.takeIf { it.startsWith("pin:") } else null
             intent.removeExtra(EXTRA_STUDY_SOURCE)
             intent.removeExtra(EXTRA_STUDY_EDITION)
+            sourceRangeHighlight = null
             if (sourceTarget != null) {
                 val reached = runCatching {
                     when {
+                        sourceTarget.startsWith("pdf-glyph-v1:") && path.endsWith(".pdf") -> {
+                            val restored = WireCodec.decodeSelection(NativeBridge.nativeStudyRestoreFixedRange(docHandle, sourceTarget))
+                            if (!restored.isEmpty) sourceRangeHighlight = NativeBridge.nativeCurrentPage(docHandle) to restored.boxes
+                            !restored.isEmpty
+                        }
                         sourceTarget.startsWith("pdf-page:") && path.endsWith(".pdf") -> {
                             val target = sourceTarget.substringAfter(':').toInt()
                             require(target in 0 until pageCount)
@@ -1138,8 +1146,13 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                         }
                         sourceTarget.startsWith("pin:") && path.endsWith(".epub") ->
                             NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget.removePrefix("pin:"))
-                        sourceTarget.startsWith("range:") && path.endsWith(".epub") ->
-                            NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget)
+                        sourceTarget.startsWith("range:") && path.endsWith(".epub") -> {
+                            val restored = WireCodec.decodeSelection(NativeBridge.nativeStudyRestoreReflowRange(docHandle, sourceTarget))
+                            if (!restored.isEmpty) {
+                                sourceRangeHighlight = NativeBridge.nativeCurrentPage(docHandle) to restored.boxes
+                                true
+                            } else NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget)
+                        }
                         else -> false
                     }
                 }.getOrDefault(false)
@@ -1359,6 +1372,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // The active in-document search hit's highlight boxes (RR2), if it lives on this page.
         val searchHl = search.highlightForPage(currentPage)
         if (searchHl.isNotEmpty()) overlays.drawSearchHighlight(cv, searchHl)
+        // One-shot source highlight; never persist it as ink or carry it across a later layout.
+        sourceRangeHighlight?.takeIf { it.first == currentPage }?.let { overlays.drawSearchHighlight(cv, it.second) }
+        sourceRangeHighlight = null
         // Zoom minimap (top-right): full page + the current viewport window (RR5-FR3). The fit
         // thumbnail it draws is captured lazily when zoom is first engaged (captureFitThumb), not on
         // every fit-page turn — so ordinary reading pays no per-flip scale + alloc.
@@ -2180,6 +2196,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     /** Voluntary swaps and layout closes must not discard unsaved ink. Android may still force
      * destruction; it cannot be vetoed, so warn and release the handle rather than leaking it. */
     private fun closeDocument(force: Boolean = false): Boolean {
+        sourceRangeHighlight = null
         val h = docHandle
         if (h == 0L) return true
         if (!flushStudyInk()) {

@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
         with:
           distribution: temurin
@@ -52,6 +54,116 @@ jobs:
             study-reader/build/study-evidence/*.log
             study-reader/build/study-evidence/*.txt
             study-reader/build/study-evidence/*.json
+            study-reader/app/build/reports/**
+            study-reader/app/build/test-results/**
+          if-no-files-found: warn
+
+  closure-assurance:
+    name: Study resolved Maven and registry notice assurance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned tooling
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt --component llvm-tools-preview
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Collect independent dependency evidence
+        working-directory: study-reader
+        run: |
+          set -euo pipefail
+          mkdir -p build/closure-assurance
+          PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-closure-assurance.py 2>&1 | tee build/closure-assurance/parser-tests.log
+          result=0
+          ./gradlew :app:studyDependencyInventory --console=plain --no-configuration-cache 2>&1 | tee build/closure-assurance/maven-resolve.log || result=1
+          cargo +1.99.1 metadata --locked --all-features --format-version 1 > build/closure-assurance/cargo-metadata.json || result=1
+          PYTHONDONTWRITEBYTECODE=1 python3 study-tests/closure-assurance.py app/build/reports/study-dependencies.json Cargo.lock build/closure-assurance/cargo-metadata.json build/closure-assurance || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: study-v2-d07-closure-dependency-assurance
+          path: |
+            study-reader/build/closure-assurance/**
+            study-reader/app/build/reports/study-dependencies.json
+          if-no-files-found: error
+
+  closure-native-coverage:
+    name: Study native host coverage evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt --component llvm-tools-preview
+      - name: Measure native coverage
+        working-directory: study-reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/closure-native
+          javac --release 8 -d build/closure-native app/src/main/java/dev/jraghavan/inkread/StudyFiles.java study-tests/StudyFilesSmoke.java
+          java -cp build/closure-native dev.jraghavan.inkread.StudyFilesSmoke build/closure-native/notebook.pdf
+          python3 ../tools/study-reader-pdfium.py host "$PWD/build/closure-native/libpdfium.so"
+          export VAACHAK_NOTEBOOK_FIXTURE="$PWD/build/closure-native/notebook.pdf"
+          export PDFIUM_DYNAMIC_LIB_PATH="$PWD/build/closure-native/libpdfium.so"
+          python3 study-tests/closure-native-coverage.py build/closure-native
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: study-v2-d07-closure-native-coverage
+          path: |
+            study-reader/build/closure-native/*.json
+            study-reader/build/closure-native/*.jsonl
+            study-reader/build/closure-native/*.log
+          if-no-files-found: warn
+
+  closure-jvm:
+    name: Study independent JVM regression and Android lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Android SDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.2.12479018'
+      - name: Independently qualify Study JVM and lint
+        working-directory: study-reader
+        run: |
+          set -euo pipefail
+          mkdir -p build/closure-jvm
+          result=0
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:koverXmlReportDebug --continue --console=plain --no-configuration-cache 2>&1 | tee build/closure-jvm/gradle.log || result=1
+          python3 study-tests/verify-learning-results.py app/build/test-results/testDebugUnitTest 2>&1 | tee build/closure-jvm/learning-tests.txt || result=1
+          python3 study-tests/closure-metrics.py patch app/build/reports/kover/reportDebug.xml build/closure-jvm/patch-coverage.json || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: study-v2-d07-closure-jvm
+          path: |
+            study-reader/build/closure-jvm/**
             study-reader/app/build/reports/**
             study-reader/app/build/test-results/**
           if-no-files-found: warn
