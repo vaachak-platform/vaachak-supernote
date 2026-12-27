@@ -1,0 +1,10 @@
+{
+  "diff_sha256": "91f2f68597bd073c89ed1332c5ca0beed7a65b176440b652452eb4c0b23e2d66",
+  "source": {
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/LassoController.kt": "30946de77bd38757df618b603804c0f255fd29ce5ba7eb71d15ad888d75d890a",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "10a9657752d327ec5f12fb8944a5745c575d99b5fded75eec67606cafe17e201",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt": "5f7d3f8620a8af16c0dcd9d1a69358a380a96822c54a1b11e5d92510edbc9280",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR411Layout.java": "ab4e0278a29539b1749779395b1304a2363dc74e737eacdcc02b7b007addd3f6",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR4Presentation.java": "49fa12063ff339bf8e1a0b4ffb9531c1b53c4049e555dd129140a41659095896"
+  }
+}

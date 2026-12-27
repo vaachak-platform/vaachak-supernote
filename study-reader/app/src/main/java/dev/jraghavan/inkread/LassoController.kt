@@ -41,8 +41,11 @@ internal class LassoController(private val host: Host) {
 
         fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?)
         fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean)
+        fun registerHighlight(target: StudySelectionTarget, text: String, range: String?)
         fun clearPageExcerpt()
+        fun sendExcerptFor(target: StudySelectionTarget, text: String, range: String?, destination: StudyR410Routes.Destination)
         fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step)
+        fun continuousEpub(target: StudySelectionTarget, range: String, text: String, step: StudyContinuousPdfDraft.Step)
 
         /** View geometry (the zoom/pan model stays in the shell). */
         val viewW: Int
@@ -428,33 +431,36 @@ internal class LassoController(private val host: Host) {
         // catch (more than one line box) offers only Copy + Highlight.
         val basic = if (sel.boxes.size > 1) listOf("Copy", "Highlight", "Create flashcard")
         else listOf("Define", "Copy", "Highlight", "Create flashcard")
-        val fragments = if (range != null) listOf("Add selected page to excerpt", "Finish multi-page flashcard") else emptyList()
-        val continuous = if (range?.startsWith("pdf-glyph-v1:") == true) listOf(
-            "Start continuous PDF excerpt (to page end)", "Include whole intervening PDF page",
-            "Finish continuous PDF excerpt (from page start)") else emptyList()
-        val items = (basic + fragments + continuous + "Clear multi-page excerpt").toTypedArray()
+        val excerptMenu = StudyExcerptMenu(range)
+        val items = (basic + StudyR410Routes.actions(range) + excerptMenu.labels() + "Clear multi-page excerpt").toTypedArray()
         textDialog?.dismiss()
         textDialog = AlertDialog.Builder(activity, R.style.InkDialog)
             .setTitle(if (snippet.length > 42) snippet.take(42) + "…" else snippet)
-            .setItems(items) { _, which ->
-                if (!valid(captured)) { Toast.makeText(activity, "Selection is no longer current", Toast.LENGTH_SHORT).show(); return@setItems }
+            .setAdapter(studyChoiceAdapter(activity, items)) { _, which ->
+                if (!valid(captured)) { Toast.makeText(activity, "Selection is no longer current", Toast.LENGTH_SHORT).show(); return@setAdapter }
                 when (items[which]) {
                     "Define" -> host.defineSelectionText(snippet)
                     "Copy" -> copyTextToClipboard(sel.text)
-                    "Highlight" -> host.engineExecute { if (validOnEngine(captured)) highlightTextBoxes(sel) }
+                    "Highlight" -> host.engineExecute { if (validOnEngine(captured)) highlightTextBoxes(sel, captured, range) }
                     "Create flashcard" -> host.sendExcerpt(captured, sel.text, range)
-                    "Add selected page to excerpt" -> host.pageExcerpt(captured, sel.text, range, false)
-                    "Finish multi-page flashcard" -> host.pageExcerpt(captured, sel.text, range, true)
-                    "Start continuous PDF excerpt (to page end)" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.START)
-                    "Include whole intervening PDF page" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.INTERVENING)
-                    "Finish continuous PDF excerpt (from page start)" -> host.continuousPdf(captured, requireNotNull(range), StudyContinuousPdfDraft.Step.FINISH)
+                    StudyR410Routes.NOTE -> host.sendExcerptFor(captured, sel.text, range, StudyR410Routes.Destination.NOTEBOOK)
+                    StudyR410Routes.TUTOR -> host.sendExcerptFor(captured, sel.text, range, StudyR410Routes.Destination.TUTOR)
                     "Clear multi-page excerpt" -> host.clearPageExcerpt()
+                    else -> excerptMenu.dispatch(items[which],
+                        { locator, finish -> host.pageExcerpt(captured, sel.text, locator, finish) },
+                        { locator, step -> host.continuousPdf(captured, locator, StudyContinuousPdfDraft.Step.valueOf(step.name)) },
+                        { locator, step -> host.continuousEpub(captured, locator, sel.text, StudyContinuousPdfDraft.Step.valueOf(step.name)) })
                 }
             }
             // Any dismissal (action chosen or cancelled) clears the box overlay; a Highlight redraws
             // it with the real annotation, a Define opens the dict card over the cleared page.
             .setOnDismissListener { if (valid(captured)) host.engineExecute { if (valid(captured)) host.repaintPanel() } }
             .show()
+        val pane = StudyR411Layout.selectionWidthDp(activity.resources.configuration.screenWidthDp)
+        if (pane > 0) textDialog?.window?.apply {
+            positionStudySelection(this, pane, activity.resources.displayMetrics.density,
+                activity.window.decorView.height, sel.boxes) { host.nToVy(it) }
+        }
     }
 
     /** Copy printed-text selection to the system clipboard. */
@@ -470,7 +476,7 @@ internal class LassoController(private val host: Host) {
      * annotation subsystem is needed. The band width matches the line height; colour follows the
      * highlighter's current swatch.
      */
-    private fun highlightTextBoxes(sel: Selection) {
+    private fun highlightTextBoxes(sel: Selection, captured: StudySelectionTarget, range: String?) {
         if (host.docHandle == 0L || sel.boxes.isEmpty()) return
         val color = host.highlightColor
         try {
@@ -484,6 +490,7 @@ internal class LassoController(private val host: Host) {
             }
             host.scheduleInkFlush() // deferred autosave: persist the baked bands on the trailing debounce
             host.diag { "DIAG highlighted ${sel.boxes.size} text boxes" }
+            host.registerHighlight(captured, sel.text, range)
         } catch (e: RuntimeException) {
             Log.e(TAG, "Text highlight failed")
         }
@@ -713,4 +720,16 @@ internal class LassoController(private val host: Host) {
         /** Normalized offset so a paste lands just beside the source. */
         const val PASTE_OFFSET = 0.03f
     }
+}
+
+/** Keep the wide menu on the approved end edge, clear of the selected rows where space permits. */
+internal fun positionStudySelection(window: android.view.Window, widthDp: Int, density: Float,
+                                    height: Int, boxes: List<SelBox>, toView: (Float) -> Float) {
+    if (boxes.isEmpty() || height <= 0) return
+    val top = boxes.minOf { toView(it.y0) }
+    val bottom = boxes.maxOf { toView(it.y1) }
+    val extent = StudyR411Layout.signedPanelHeight(height, density, top, bottom)
+    val edge = if (extent > 0) android.view.Gravity.BOTTOM else android.view.Gravity.TOP
+    window.setGravity(android.view.Gravity.END or edge)
+    window.setLayout((widthDp * density).toInt(), kotlin.math.abs(extent))
 }

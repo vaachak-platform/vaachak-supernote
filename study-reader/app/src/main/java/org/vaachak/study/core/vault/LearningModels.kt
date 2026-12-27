@@ -57,6 +57,27 @@ object LearningScheduler {
 
 sealed interface LearningContent
 class LearningDeck(val name: String) : LearningContent
+
+/** A private text note or exact selected passage; never a native ink object. */
+class ReadingAnnotation(kind: Kind, title: String, body: String, excerpt: String,
+                        val source: ReaderSourceAnchor?) : LearningContent {
+    enum class Kind { NOTE, HIGHLIGHT }
+    val kind = kind
+    val title = LearningRules.text(title, LearningLimits.NAME)
+    val body = if (kind == Kind.NOTE) LearningRules.text(body, LearningLimits.TEXT) else body.also { require(it.isEmpty()) }
+    val excerpt = if (source == null) excerpt.also { require(it.isEmpty() && kind == Kind.NOTE) }
+                  else LearningRules.text(excerpt, LearningLimits.TEXT)
+    init {
+        when (source) {
+            null -> Unit
+            is ReaderSourceAnchor.Pdf -> {
+                val locator = requireNotNull(source.glyphRange)
+                require(locator.startsWith("pdf-glyph-v1:") && locator.split(':', limit = 5).last() == this.excerpt)
+            }
+            is ReaderSourceAnchor.Epub -> require(dev.jraghavan.inkread.StudyEpubRange.validSelection(source.locator))
+        }
+    }
+}
 class CardDraft(val front: String, val back: String, val source: ReaderSourceAnchor? = null)
 class LearningCard(val deck: UUID, val draft: CardDraft, val schedule: CardSchedule) : LearningContent
 class QuestionChoices(options: List<String>, correct: Set<Int>) {
@@ -86,6 +107,7 @@ class LearningEntry(val id: UUID, val revision: Long, val content: LearningConte
 }
 class LearningSnapshot internal constructor(entries: List<LearningEntry>) {
     val entries = entries.toList()
+    val readingAnnotations get() = entries.filter { it.content is ReadingAnnotation }
     val decks get() = entries.filter { it.content is LearningDeck }
     val cards get() = entries.filter { it.content is LearningCard }
     val questions get() = entries.filter { it.content is QuestionDraft }

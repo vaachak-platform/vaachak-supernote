@@ -55,6 +55,23 @@ class StudyNotebookStoreTest {
         assertEquals("Notes",restored.title); assertEquals(source,restored.sourceId); assertEquals("pdf-page:4",restored.target)
         store.write(file.name,StudyNotebookStore.Record("Renamed",restored.sourceId,restored.target))
         assertEquals("Renamed",store.read(file.name)!!.title); assertEquals("pdf-page:4",store.read(file.name)!!.target)
+        // R4.10.1: exact glyph link validation, persistence and failure cases.
+        val exact="pdf-glyph-v1:4:1:3:Text: with colon"
+        val selected=store.create(StudyNotebookStore.Record("Selected",source,exact),1)
+        val linked=StudyNotebookStore(books,meta).read(selected.name)!!
+        assertEquals(source,linked.sourceId); assertEquals(exact,linked.target)
+        val before=books.listFiles().orEmpty().map { it.name }.toSet()
+        for (invalid in listOf("pdf-glyph-v1:4:3:1:Text","pdf-glyph-v1:-1:1:3:Text",
+                "pdf-glyph-v1:4:1:3:", "pdf-glyph-v1:4:1:3", "pdf-glyph-v1:bad:1:3:Text")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                store.create(StudyNotebookStore.Record("Invalid",source,invalid),1)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { StudyNotebookStore.Record("Missing source",null,exact) }
+        assertThrows(IllegalArgumentException::class.java) { StudyNotebookStore.Record("Wrong edition","a".repeat(64)+".epub",exact) }
+        assertNull(StudyNotebookStore.Record("No target",source,null).target)
+        assertNull(StudyNotebookStore.Record("Standalone",null,null).target)
+        assertEquals(before,books.listFiles().orEmpty().map { it.name }.toSet())
     }
     @Test fun invalidCreationLeavesNoPublishedNotebook() = withStore { store,books,_ ->
         assertThrows(IllegalArgumentException::class.java) { store.create(StudyNotebookStore.Record("Notes",null,null),0) }

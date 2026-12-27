@@ -24,6 +24,22 @@ internal open class LearningMutations(initial: List<LearningEntry>) {
         records[old.id] = LearningEntry(old.id, Math.addExact(old.revision, 1), content)
     }
 
+    fun readingAnnotation(value: ReadingAnnotation, previous: LearningEntry? = null) {
+        if (previous == null) {
+            // Identical native selections have a single passage record, even on repeated highlight.
+            if (value.kind == ReadingAnnotation.Kind.HIGHLIGHT && snapshot.readingAnnotations.any {
+                val prior = it.content as ReadingAnnotation
+                prior.kind == value.kind && prior.source == value.source && prior.excerpt == value.excerpt
+            }) return
+            add(value)
+        } else {
+            val old = get(previous.id, previous.revision)
+            val prior = old.content as? ReadingAnnotation ?: throw VaultReferenceUnavailable()
+            require(prior.kind == value.kind && prior.source == value.source && prior.excerpt == value.excerpt)
+            replace(old, value)
+        }
+    }
+
     fun deck(name: String, previous: LearningEntry? = null) {
         val clean = LearningRules.text(name, LearningLimits.NAME)
         require(snapshot.decks.none { it.id != previous?.id &&
@@ -81,7 +97,7 @@ internal open class LearningMutations(initial: List<LearningEntry>) {
 
     fun delete(id: UUID, expected: Long) {
         val value = get(id, expected)
-        require(value.content is LearningDeck || value.content is LearningCard || value.content is QuestionDraft)
+        require(value.content is LearningDeck || value.content is LearningCard || value.content is QuestionDraft || value.content is ReadingAnnotation)
         if (value.content is LearningDeck && snapshot.cards.any { (it.content as LearningCard).deck == id }) {
             throw VaultNotebookNotEmpty()
         }

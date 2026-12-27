@@ -3,7 +3,6 @@ package dev.jraghavan.inkread
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
-import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
@@ -28,12 +27,17 @@ import android.widget.Toast
  * Threading mirrors the original inline code: panels are built on the UI thread; document state
  * (TOC, bookmarks, ink pages) is fetched on the engine thread via [Host.engineExecute].
  */
-class BottomBarController(private val host: Host) {
+class BottomBarController(private val host: Host, private val minutesOf: (Int) -> Int = { NativeBridge.nativeReadingMinutesLeft(it) }) {
 
     /** What the bar + panels need from the reader shell. */
     interface Host {
         /** Context for dialogs/toasts/resources, `runOnUiThread`, `startActivity`, `finish`. */
         val activity: Activity
+
+        /** Dedicated top layer of the reader window; never a separate dialog. */
+        val controlsHost: android.widget.FrameLayout
+        fun controlsVisibilityChanged(showing: Boolean)
+        fun saveAndBack()
 
         /** The open document handle (`0` = none); read live per call. */
         val docHandle: Long
@@ -103,6 +107,9 @@ class BottomBarController(private val host: Host) {
 
     private val activity: Activity get() = host.activity
     private fun runOnUiThread(block: () -> Unit) = activity.runOnUiThread(block)
+    private val controlsOverlay by lazy { ReaderControlsOverlay(host.controlsHost, host::controlsVisibilityChanged) }
+    val controlsShowing: Boolean get() = controlsOverlay.isShowing
+    fun dismissControls(): Boolean = controlsOverlay.dismiss()
 
     /**
      * The reader's bottom control bar (RR16/RR25), KOReader-style: a thin panel **hugging the
@@ -118,7 +125,7 @@ class BottomBarController(private val host: Host) {
         val total = host.pageCount.coerceAtLeast(1)
         val cur = host.currentPage.coerceIn(0, total - 1)
 
-        val dialog = Dialog(activity).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
+        if (controlsShowing) return
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ink.paper)
@@ -131,29 +138,34 @@ class BottomBarController(private val host: Host) {
 
         // Page-slider row:  [N / Total]  ────────●────────  (grayscale, tap the chip to type a page)
         val pageLabel = TextView(activity).apply {
-            text = "${cur + 1} / $total"
+            text = "Page ${cur + 1} / $total"
+            contentDescription = "Jump to page · Page ${cur + 1} of $total"
             setTextColor(Ink.ink)
             textSize = Ink.sp(12f)
             typeface = Ink.mono
             letterSpacing = 0.04f
             gravity = Gravity.CENTER
-            minHeight = Ink.tap() // #245: 21.9dp at 0.8 before this
+            minHeight = StudyR4Presentation.minimumTargetPx(60,activity.resources.displayMetrics.density)
+            minWidth = StudyR4Presentation.minimumTargetPx(56,activity.resources.displayMetrics.density)
             setPadding(Ink.sdp(12), Ink.sdp(6), Ink.sdp(12), Ink.sdp(6))
             background = GradientDrawable().apply {
                 setColor(Ink.fill)
                 cornerRadius = Ink.dpf(40)
             }
-            setOnClickListener { dialog.dismiss(); showPageEntry(total) }
+            setOnClickListener { dismissControls(); showPageEntry(total) }
         }
         val seek = Ink.seekBar(activity).apply {
             max = total - 1
             progress = cur
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    if (fromUser) pageLabel.text = "${p + 1} / $total"
+                    if (fromUser) {
+                        pageLabel.text = "Page ${p + 1} / $total"
+                        pageLabel.contentDescription = "Jump to page · Page ${p + 1} of $total"
+                    }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) { dialog.dismiss(); host.postJump(sb.progress) }
+                override fun onStopTrackingTouch(sb: SeekBar) { dismissControls(); host.postJump(sb.progress) }
             })
         }
         // Double-chevron chapter jumps flank the scrubber (distinct from single-page edge taps),
@@ -162,7 +174,7 @@ class BottomBarController(private val host: Host) {
             text = glyph; setTextColor(Ink.ink); textSize = Ink.sp(20f); typeface = Ink.serifBold
             gravity = Gravity.CENTER; setPadding(Ink.sdp(8), Ink.sdp(2), Ink.sdp(8), Ink.sdp(2)); isClickable = true
             minHeight = Ink.tap(); minWidth = Ink.tap() // #245: 24.0dp at 0.8, 44.8dp even at 2XL
-            setOnClickListener { dialog.dismiss(); chapterJump(dir) }
+            setOnClickListener { dismissControls(); chapterJump(dir) }
         }
         fileNameLine()?.let(container::addView)
         container.addView(
@@ -176,6 +188,20 @@ class BottomBarController(private val host: Host) {
                 addView(pageLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Ink.sdp(12) })
             },
         )
+        val pageActions=LinearLayout(activity).apply { orientation=LinearLayout.HORIZONTAL }
+        fun pageAction(label:String,enabled:Boolean,run:()->Unit) {
+            pageActions.addView(android.widget.Button(activity).apply {
+                text=label;isAllCaps=false;textSize=Ink.sp(14f);setTextColor(Ink.ink)
+                minHeight=StudyR4Presentation.minimumTargetPx(60,activity.resources.displayMetrics.density)
+                minWidth=StudyR4Presentation.minimumTargetPx(56,activity.resources.displayMetrics.density)
+                isEnabled=enabled
+                setOnClickListener { dismissControls();run() }
+            },LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f))
+        }
+        pageAction("Previous page",cur>0) { host.postJump(cur-1) }
+        pageAction("Jump to page",true) { showPageEntry(total) }
+        pageAction("Next page",cur+1<total) { host.postJump(cur+1) }
+        container.addView(pageActions)
         // Estimated time left (#98), under the slider as its own centred line so it never competes
         // with the scrubber for width on a narrow panel. Shown only when there is something to pace.
         readingEstimateLine(cur, total)?.let(container::addView)
@@ -189,7 +215,7 @@ class BottomBarController(private val host: Host) {
                 setPadding(Ink.sdp(24), 0, Ink.sdp(24), Ink.sdp(8))
                 isClickable = true
                 minimumHeight = Ink.tapRow() // #245: 19.7dp at 0.8 before this
-                setOnClickListener { dialog.dismiss(); showContentsLazy() }
+                setOnClickListener { dismissControls(); showContentsLazy() }
                 addView(TextView(activity).apply {
                     text = lbl; setTextColor(Ink.inkSoft); textSize = Ink.sp(12f); typeface = Ink.serif
                     maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -203,53 +229,53 @@ class BottomBarController(private val host: Host) {
             })
         }
 
-        // Control row: flat, evenly-weighted icon+label cells.
+        // Approval: accessible controls in the existing bottom sheet, wrapping on
+        // narrower panels rather than shrinking captions below the Study text floor.
+        val density = activity.resources.displayMetrics.density
+        val width = StudyR4Presentation.minimumTargetPx(56, density)
+        val height = StudyR4Presentation.minimumTargetPx(60, density)
+        val columns = (activity.resources.configuration.screenWidthDp / 120).coerceIn(2, 6)
         val controls = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             setPadding(Ink.sdp(2), Ink.sdp(6), Ink.sdp(2), Ink.sdp(12))
         }
-        // One control = a line icon over a small label (Boox/NeoReader bottom-bar style, frame 069).
-        //
-        // [staysOpen] keeps the bar up for a control that acts on the page in place and that a
-        // reader repeats — zoom, in practice (#164). Everything else navigates away or opens
-        // another sheet, where leaving the bar behind would just cover what you asked for.
+        var row: LinearLayout? = null
         fun control(iconRes: Int, label: String, staysOpen: Boolean = false, onClick: () -> Unit) {
+            val current = row
+            val target = if (current == null || current.childCount == columns) {
+                LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    controls.addView(this)
+                    row = this
+                }
+            } else current
             val cell = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(Ink.sdp(2), Ink.sdp(8), Ink.sdp(2), Ink.sdp(8))
-                isClickable = true
+                minimumWidth = width
+                minimumHeight = height
+                contentDescription = label
+                isFocusable = true
+                setPadding(Ink.sdp(4), Ink.sdp(8), Ink.sdp(4), Ink.sdp(8))
                 setOnClickListener {
-                    if (!staysOpen) dialog.dismiss()
+                    if (!staysOpen) dismissControls()
                     onClick()
                 }
             }
-            cell.addView(
-                ImageView(activity).apply {
-                    setImageResource(iconRes); setColorFilter(Ink.ink)
-                },
-                // Scale the icon box with the label (#133) so a raised menu size grows the whole
-                // control coherently, not just its text. The cell is WRAP_CONTENT, so this can't clip.
-                LinearLayout.LayoutParams(Ink.sdp(39), Ink.sdp(39)),
-            )
+            cell.addView(ImageView(activity).apply {
+                setImageResource(iconRes)
+                setColorFilter(Ink.ink)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(Ink.sdp(32), Ink.sdp(32)))
             cell.addView(TextView(activity).apply {
-                text = label; setTextColor(Ink.inkSoft)
-                typeface = Ink.mono; letterSpacing = 0.02f
-                gravity = Gravity.CENTER; setPadding(0, Ink.sdp(5), 0, 0)
-                // #247: at a large Menu Size on a narrow panel the label outgrew its 1/12 cell and
-                // wrapped to a second line, so some cells were a line taller and the row went ragged.
-                // Pin every label to one line and let it shrink to fit the cell, keeping the designed
-                // size (11sp x Menu Size) when it fits and the whole row one height when it doesn't.
-                // Floor at 8sp (the smallest mono still legible on the panel); the max is coerced
-                // above it so autosize's min-less-than-max contract holds at any Menu Size.
-                maxLines = 1
-                val minSp = 8
-                val maxSp = Ink.sp(11f).toInt().coerceAtLeast(minSp + 1)
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                    this, minSp, maxSp, 1, android.util.TypedValue.COMPLEX_UNIT_SP,
-                )
+                text = label
+                setTextColor(Ink.ink)
+                textSize = maxOf(17f, Ink.sp(17f))
+                gravity = Gravity.CENTER
+                setPadding(0, Ink.sdp(4), 0, 0)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             })
-            controls.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            target.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         // Reading a compiled Daily issue → a back-to-the-front-page control (DailyActivity is the
         // parent in the back stack, so finishing returns to the article list).
@@ -257,7 +283,8 @@ class BottomBarController(private val host: Host) {
             control(R.drawable.ic_menu_contents, "Daily") { activity.finish() }
         }
         // "Home" already opens the library home, so a separate Library item here is redundant.
-        control(R.drawable.ic_menu_home, "Home") { goHome() }
+        // The explicit save owner claims closing and dismisses the overlay atomically.
+        control(R.drawable.ic_menu_home, "Save & back", staysOpen = true) { host.saveAndBack() }
         // (Bookmark toggle moved to the top-right corner dog-ear; "Marks" lists them.)
         control(R.drawable.ic_menu_marks, "Marks") { showBookmarks() }
         control(R.drawable.ic_tool_pen, "Notes") { showAnnotations() }
@@ -288,13 +315,10 @@ class BottomBarController(private val host: Host) {
         container.addView(controls)
 
         // Palm guard: a hand resting on the bottom-anchored bar must not press a control (esp. Home).
-        dialog.setContentView(host.palmGuard(container))
-        dialog.window?.apply {
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM)
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ink.paper))
-        }
-        dialog.show()
+        controlsOverlay.show(host.palmGuard(ScrollView(activity).apply {
+            setBackgroundColor(Ink.paper)
+            addView(container)
+        }))
     }
 
     /** Jump to the previous (`dir<0`) / next (`dir>0`) chapter start relative to the current page
@@ -328,7 +352,7 @@ class BottomBarController(private val host: Host) {
      *  [ReadingEstimate] owns the when-to-show rule, and the minutes hop is skipped when hidden. */
     private fun readingEstimateLine(cur: Int, total: Int): View? {
         val text =
-            ReadingEstimate.label(cur, total) { NativeBridge.nativeReadingMinutesLeft(it) } ?: return null
+            ReadingEstimate.label(cur, total, minutesOf) ?: return null
         return TextView(activity).apply {
             this.text = text
             setTextColor(Ink.muted)
@@ -359,8 +383,12 @@ class BottomBarController(private val host: Host) {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "1 – $total"
+            contentDescription = "Page number"
+            minHeight = StudyR4Presentation.minimumTargetPx(60,activity.resources.displayMetrics.density)
+            minimumHeight=minHeight
+            textSize=20f
         }
-        AlertDialog.Builder(activity, R.style.InkDialog)
+        AlertDialog.Builder(activity, R.style.StudyDialog)
             .setTitle("Go to page")
             .setView(input)
             .setPositiveButton("Go") { _, _ ->
@@ -372,7 +400,7 @@ class BottomBarController(private val host: Host) {
                 }
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create().showStudy(1f)
     }
 
     /**
@@ -568,15 +596,6 @@ class BottomBarController(private val host: Host) {
         dialog.show()
     }
 
-    /** Return to the home screen (RR16), leaving the reader. */
-    private fun goHome() {
-        activity.startActivity(
-            Intent(activity, StudyHomeActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
-        activity.finish()
-    }
-
     companion object {
         private const val TAG = "BottomBar"
     }
@@ -590,20 +609,14 @@ class BottomBarController(private val host: Host) {
      */
     private fun fileNameLine(): View? {
         val file = java.io.File(host.requestedPath ?: return null)
-        val title = Books.metaTitle(activity, file.name) ?: Books.title(file)
-        val name = Books.disambiguatingFileName(title, file.name)
-        // Say which way it went. "Nothing shown" is the correct answer when the file is named after
-        // its title, and is indistinguishable from a broken line unless the log states the reason.
-        if (name == null) return null
+        val title=StudyR46Layout.visibleTitle(StudyWorkspace.prefs(activity,"study_titles").getString(file.name,null)
+            ?: Books.metaTitle(activity,file.name),file.name)
         return TextView(activity).apply {
-            text = name
-            setTextColor(Ink.muted)
-            textSize = Ink.sp(11f)
-            typeface = Ink.mono
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            setPadding(Ink.sdp(24), Ink.sdp(12), Ink.sdp(24), 0)
+            text=title
+            setTextColor(Ink.ink)
+            textSize=Ink.sp(18f)
+            typeface=android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(Ink.sdp(24),Ink.sdp(12),Ink.sdp(24),Ink.sdp(6))
         }
     }
-
 }

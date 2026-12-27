@@ -18,6 +18,20 @@ public final class StudyFiles {
     private static final byte[] EPUB = "application/epub+zip".getBytes(StandardCharsets.US_ASCII);
 
     public static synchronized File admit(File directory, InputStream source) throws IOException {
+        return admitInternal(directory, source, null);
+    }
+
+    /** Restore only the exact missing edition; reject another edition before publication. */
+    public static synchronized File admitExact(File directory, InputStream source, String edition) throws IOException {
+        if (!isPublicationIdentity(edition)) throw new IOException("Invalid expected publication identity");
+        return admitInternal(directory, source, edition);
+    }
+
+    public static boolean isPublicationIdentity(String edition) {
+        return edition != null && edition.matches("[0-9a-f]{64}\\.(pdf|epub)");
+    }
+
+    private static File admitInternal(File directory, InputStream source, String expected) throws IOException {
         Path root = privateDirectory(directory);
         Path temporary = Files.createTempFile(root, ".incoming-", ".part");
         try {
@@ -37,7 +51,10 @@ public final class StudyFiles {
             }
             String extension = type(temporary.toFile());
             String id = hex(digest.digest());
-            Path destination = root.resolve(id + extension);
+            String identity = id + extension;
+            if (expected != null && !expected.equals(identity))
+                throw new IOException("Selected content is not the original edition");
+            Path destination = root.resolve(identity);
             if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
                 verifyEdition(destination.toFile());
             } else {
@@ -73,14 +90,19 @@ public final class StudyFiles {
     }
 
     private static String hash(File file) throws IOException {
-        MessageDigest digest = sha256();
         try (InputStream in = Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            byte[] buffer = new byte[65536]; int count; long total = 0;
-            while ((count = in.read(buffer)) != -1) {
-                if (count == 0 || (total += count) > MAX_BYTES)
-                    throw new IOException("Invalid publication stream length");
-                digest.update(buffer, 0, count);
-            }
+            return hashStream(in);
+        }
+    }
+
+    /** Hash an already-open publication stream with the same immutable admission budget. */
+    static String hashStream(InputStream in) throws IOException {
+        MessageDigest digest = sha256();
+        byte[] buffer = new byte[65536]; int count; long total = 0;
+        while ((count = in.read(buffer)) != -1) {
+            if (count <= 0 || count > buffer.length || (total += count) > MAX_BYTES)
+                throw new IOException("Invalid publication stream length");
+            digest.update(buffer, 0, count);
         }
         return hex(digest.digest());
     }

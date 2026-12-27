@@ -73,6 +73,8 @@ class ToolPalette(
     /** Global ink undo / redo (these are actions, not tools — they don't change the active tool). */
     private val onUndo: () -> Unit = {},
     private val onRedo: () -> Unit = {},
+    private val onReaderMenu: () -> Unit = {},
+    private val onSaveBack: () -> Unit = {},
     /** Which way the strip runs (#200). */
     private val orientation: Orientation = Orientation.VERTICAL,
     /** Which side it docks to: [Anchor.END] is the right edge, [Anchor.START] the left. */
@@ -113,7 +115,7 @@ class ToolPalette(
      */
     private fun glyphPx() = panelPx(glyphDp(Ink.uiScale))
 
-    private fun boxPx() = panelPx(boxDp(Ink.uiScale))
+    private fun boxPx() = maxOf(panelPx(boxDp(Ink.uiScale)), StudyR4Presentation.minimumTargetPx(60, activity.resources.displayMetrics.density))
 
     private fun insetPx() = (boxPx() - glyphPx()) / 2
 
@@ -158,6 +160,41 @@ class ToolPalette(
         this.orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
     }
 
+    /** Keep the measured strip in place while the controls sheet is modal. INVISIBLE removes
+     * its rendered and accessible descendants without rebuilding or losing the parked geometry.
+     * The click guards also refuse stale actions already retained by an accessibility client. */
+    fun setModalBlocked(blocked: Boolean) {
+        container.visibility = if (blocked) View.INVISIBLE else View.VISIBLE
+        container.importantForAccessibility = if (blocked)
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    private var pendingLayout: View.OnLayoutChangeListener? = null
+
+
+    private val layoutLifecycle = PaletteLayoutLifecycle(object : PaletteLayoutLifecycle.Bridge {
+        override fun awaitNonEmptyLayout(measured: Runnable) {
+            pendingLayout?.let { container.removeOnLayoutChangeListener(it) }
+            val listener = object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, left: Int, top: Int, right: Int, bottom: Int,
+                    oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int) {
+                    if (right <= left || bottom <= top) return
+                    v.removeOnLayoutChangeListener(this)
+                    pendingLayout = null
+                    measured.run()
+                }
+            }
+            pendingLayout = listener
+            container.addOnLayoutChangeListener(listener)
+            container.requestLayout()
+        }
+        override fun post(work: Runnable) { host.post(work) }
+        override fun attached() = container.parent === host && host.isAttachedToWindow
+        override fun ready() = container.width > 0 && container.height > 0 &&
+            !container.isLayoutRequested && !host.isInLayout
+        override fun reattach() = reattachView()
+    })
+
     init {
         host.addView(
             container,
@@ -194,36 +231,19 @@ class ToolPalette(
     private fun restore(position: Position) = onNextLayout { width, height ->
         container.translationX = offsetForFraction(axisX, position.x, host.width, width)
         container.translationY = offsetForFraction(axisY, position.y, host.height, height)
-        reattach()
-        onChrome()
+        reattach { onChrome() }
     }
 
     /**
-     * Run [action] with the container's size after the next layout pass.
+     * Run [action] on the UI queue after the next non-empty layout pass.
      *
-     * A one-shot layout listener, not `post`: [render] only *requests* a layout, and a posted
-     * runnable can run before the traversal that measures the new children — which would read the
-     * stale size and correct by the wrong amount.
+     * A post alone can precede measurement; a layout listener alone runs *inside*
+     * the parent's traversal. Detaching the pill in that callback can leave the
+     * firmware's real view hierarchy with a zero-size parent and stale child bounds.
+     * Observe the new geometry first, then post the mutation after traversal.
      */
     private fun onNextLayout(action: (width: Int, height: Int) -> Unit) {
-        container.addOnLayoutChangeListener(
-            object : View.OnLayoutChangeListener {
-                override fun onLayoutChange(
-                    v: View,
-                    left: Int,
-                    top: Int,
-                    right: Int,
-                    bottom: Int,
-                    oldLeft: Int,
-                    oldTop: Int,
-                    oldRight: Int,
-                    oldBottom: Int,
-                ) {
-                    v.removeOnLayoutChangeListener(this)
-                    action(right - left, bottom - top)
-                }
-            },
-        )
+        layoutLifecycle.afterLayout { action(container.width, container.height) }
     }
 
     /**
@@ -271,6 +291,9 @@ class ToolPalette(
                 add(divider())
                 add(actionButton(R.drawable.ic_sel_undo, "Undo", onUndo))
                 add(actionButton(R.drawable.ic_sel_redo, "Redo", onRedo))
+                add(divider())
+                add(actionButton(R.drawable.ic_settings, "Reader controls", onReaderMenu))
+                add(actionButton(R.drawable.ic_menu_home, "Save & back", onSaveBack))
             }
             val ordered = if (horizontal && side == Anchor.END) parts.reversed() else parts
             for (view in ordered) container.addView(view)
@@ -344,7 +367,7 @@ class ToolPalette(
             layoutParams = LinearLayout.LayoutParams(side, side).apply { val m = spacingPx(TOOL_GAP); setMargins(m, m, m, m) }
             isClickable = true
             contentDescription = desc
-            setOnClickListener { onTap() }
+            setOnClickListener { if (container.visibility == View.VISIBLE) onTap() }
         }
 
     /** First icon: a grip that drags the pill (move) and, on a tap, collapses/expands it. */
@@ -366,7 +389,10 @@ class ToolPalette(
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun applyDragToggle(v: View) {
         var downX = 0f; var downY = 0f; var startTx = 0f; var startTy = 0f; var moved = false
+        v.isFocusable = true
+        v.setOnClickListener { if (container.visibility == View.VISIBLE) toggleExpanded() }
         v.setOnTouchListener { _, e ->
+            if (container.visibility != View.VISIBLE) return@setOnTouchListener true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY
@@ -388,8 +414,15 @@ class ToolPalette(
                 }
                 MotionEvent.ACTION_UP -> {
                     container.alpha = IDLE_ALPHA // fade back so it doesn't sit over the text
-                    if (moved) { reattach(); persist(); onChrome() } // re-add forces an EPD refresh at the new spot
-                    else { toggleExpanded() }
+                    if (moved) reattach { persist(); onChrome() } // settle after the actual new layout
+                    else { v.performClick() }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    container.alpha = IDLE_ALPHA
+                    container.translationX = startTx
+                    container.translationY = startTy
+                    onChrome()
                     true
                 }
                 else -> false
@@ -406,13 +439,16 @@ class ToolPalette(
      * collapse is: the pill is centred on its axis, so changing its size moves the grip unless the
      * offset compensates.
      */
+    /** Repaint the existing palette after window chrome changes without rebuilding its tools. */
+    fun restoreChrome(onSettled: () -> Unit) {
+        reattach(onSettled)
+    }
+
     fun refreshChrome() {
         val sizeBefore = if (horizontal) container.width else container.height
         render()
         reanchor(sizeBefore) {
-            reattach()
-            persist()
-            onChrome()
+            reattach { persist(); onChrome() }
         }
     }
 
@@ -434,9 +470,7 @@ class ToolPalette(
         onExpandedChanged(expanded)
         render()
         reanchor(sizeBefore) {
-            reattach()
-            persist() // the clamp may have nudged the pill; remember where it actually landed
-            onChrome()
+            reattach { persist(); onChrome() } // persist the final measured placement
         }
     }
 
@@ -492,6 +526,7 @@ class ToolPalette(
         isClickable = true
         contentDescription = tool.label
         setOnClickListener {
+            if (container.visibility != View.VISIBLE) return@setOnClickListener
             if (onToolSelected(tool)) current = tool
             render()
         }
@@ -503,7 +538,13 @@ class ToolPalette(
      * only refresh on add; the SurfaceView layer refreshes on blit). So after a move/collapse we
      * detach + re-attach to force the pill to repaint at its new position instead of vanishing.
      */
-    private fun reattach() {
+    private fun reattach(onSettled: () -> Unit) {
+        layoutLifecycle.reattachAndSettle { onSettled() }
+    }
+
+    private fun reattachView() {
+        // Keep the EPD re-add, but never re-add during FrameLayout.onLayout.
+        check(!host.isInLayout) { "Palette reattach during host layout" }
         val lp = container.layoutParams
         val tx = container.translationX
         val ty = container.translationY

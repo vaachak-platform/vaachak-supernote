@@ -71,16 +71,21 @@ def jvm(xml):
     floors = jvm_floors(load('qualify-reader').coverage(xml))
     metrics = load('closure-metrics')
     patch = changed_floors(metrics.patch(xml, diff(BASE), BASE))
-    # R1 UI source is unchanged in this candidate. Fail if line identity drifts; do not
-    # call a shifted line, or an unmapped line, an executed Android path.
+    # Preserve the original 44-line ledger. Track unchanged source lines through
+    # exact R2-to-HEAD hunks; edited/deleted lines stay unresolved, never covered.
     ui = {}
     r1 = metrics.patch(xml, diff(R1_BASE), R1_BASE)
     by_name = {Path(row['path']).name: row for row in r1['files']}
     for name, lines in R1_UI.items():
         row = by_name[name]
         covered, missed = set(row['covered']), set(row['missed'])
-        require(set(lines) <= (covered | missed), 'R1 UI coverage line identity unavailable: ' + name)
-        ui[name] = {'covered_by_jvm': sorted(set(lines) & covered), 'still_missed': sorted(set(lines) & missed)}
+        current = load('assurance-r3-lines').current_lines(name, lines)
+        unresolved = [old for old, new in current.items() if new is None]
+        require(all(new in (covered | missed) for new in current.values() if new is not None),
+                'Unchanged R1 UI coverage line identity unavailable: ' + name)
+        exercised = [old for old,new in current.items() if new in covered]
+        ui[name] = {'covered_by_jvm': exercised, 'still_missed': [old for old in lines if old not in exercised],
+                    'current_line_map': current, 'replaced_or_deleted_unqualified': unresolved}
     return {'baseline': BASE, 'jvm': floors, 'r2_changed': patch, 'r1_ui': ui,
             'r1_ui_status': 'device integration evidence separately required; JVM-only report'}
 

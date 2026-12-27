@@ -93,4 +93,48 @@ class ProtectedLearningStoreTest {
         assertTrue(ProtectedSnapshot.isDevice(file.readBytes()))
         assertEquals(source.read().decks.single().id, target.read().decks.single().id)
     }
+    @Test fun readingAnnotationsRevisionProtectionAndBackup() = inDirectory { dir ->
+        val file = File(dir, "reading.bin")
+        val key = TestKey()
+        val store = LocalLearningStore(file, key)
+        val pdf = org.vaachak.study.core.ReaderEdition("local", "a".repeat(64)+".pdf", "a".repeat(64))
+        val source = org.vaachak.study.core.ReaderSourceAnchor.Pdf(pdf, 1, true, "pdf-glyph-v1:1:0:4:Text")
+        val epub = org.vaachak.study.core.ReaderEdition("local", "b".repeat(64)+".epub", "b".repeat(64))
+        val epubSource = org.vaachak.study.core.ReaderSourceAnchor.Epub(epub,
+            "range:invalid")
+        // EPUB syntactic validation is also exercised with native valid ranges in device tests.
+        val highlight = ReadingAnnotation(ReadingAnnotation.Kind.HIGHLIGHT, "Highlighted passage", "", "Text", source)
+        val note = ReadingAnnotation(ReadingAnnotation.Kind.NOTE, "Private title", "Private body", "Text", source)
+        store.learning { deck("Prior deck"); readingAnnotation(note); readingAnnotation(highlight); readingAnnotation(highlight) }
+        assertEquals(2, store.read().readingAnnotations.size)
+        assertTrue(ProtectedSnapshot.isDevice(file.readBytes()))
+        assertFalse(file.readBytes().toString(Charsets.ISO_8859_1).contains("Private body"))
+        val old = store.read().readingAnnotations.single { (it.content as ReadingAnnotation).kind == ReadingAnnotation.Kind.NOTE }
+        assertEquals(source, sourceOf(old.content))
+        val edited = ReadingAnnotation(ReadingAnnotation.Kind.NOTE, "Edited title", "Edited body", "Text", source)
+        store.learning { readingAnnotation(edited, old) }
+        assertThrows(VaultConflict::class.java) { store.learning { readingAnnotation(edited, old) } }
+        val next = store.read().readingAnnotations.single { it.id == old.id }
+        assertEquals(2L, next.revision)
+        val standalone = ReadingAnnotation(ReadingAnnotation.Kind.NOTE, "Standalone", "Independent", "", null)
+        assertThrows(IllegalArgumentException::class.java) { store.learning { readingAnnotation(standalone, next) } }
+        assertThrows(IllegalArgumentException::class.java) { ReadingAnnotation(ReadingAnnotation.Kind.HIGHLIGHT,"Bad","","Different",source) }
+        assertThrows(IllegalArgumentException::class.java) { ReadingAnnotation(ReadingAnnotation.Kind.NOTE,"Bad","Body","Text",epubSource) }
+        assertThrows(IllegalArgumentException::class.java) { ReadingAnnotation(ReadingAnnotation.Kind.NOTE,"Bad","","",null) }
+        store.learning { readingAnnotation(standalone) }
+        val pass = java.util.UUID.randomUUID().toString().toCharArray()
+        try {
+            val backup = ByteArrayOutputStream()
+            store.exportProtected(backup, pass)
+            val restored = LocalLearningStore(File(dir,"restored-reading.bin"), TestKey())
+            assertTrue(restored.restoreProtected(backup.toByteArray().inputStream(), pass))
+            assertEquals(3, restored.read().readingAnnotations.size)
+            assertEquals("Edited body", (restored.read().readingAnnotations.single { it.id == old.id }.content as ReadingAnnotation).body)
+            restored.learning { delete(next.id, next.revision) }
+            assertEquals(2, restored.read().readingAnnotations.size)
+            assertEquals(1, restored.read().decks.size)
+            assertEquals(3, store.read().readingAnnotations.size)
+        } finally { pass.fill('\u0000') }
+    }
+
 }

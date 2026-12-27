@@ -224,6 +224,7 @@ internal class LocalLearningStore(private val file: File, private val key: Learn
 }
 
 internal fun sourceOf(content: LearningContent): ReaderSourceAnchor? = when (content) {
+    is ReadingAnnotation -> content.source
     is LearningCard -> content.draft.source
     is QuestionDraft -> content.source
     is PracticeItem -> content.question.source

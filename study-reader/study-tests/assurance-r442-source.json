@@ -1,0 +1,7 @@
+{
+  "diff_sha256": "a03bc012fd25d4acbb4a5d12abf7019858f06be98f97824d3e030f51e2e6c30d",
+  "source": {
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/PaletteLayoutLifecycle.java": "4dd1f79d164b1ba9643ffa7fb203ae909b6e7f7e4f268a68da339196169ad529",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ToolPalette.kt": "e69e227ba383735ad573de129bfee4e1217c756c8ff16bfa97f7a043e0ec7f11"
+  }
+}

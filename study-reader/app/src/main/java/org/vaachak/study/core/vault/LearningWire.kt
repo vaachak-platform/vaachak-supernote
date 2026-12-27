@@ -15,6 +15,7 @@ internal object LearningWire {
     private const val REVIEW = 4
     private const val PRACTICE = 5
     private const val PENDING_PRACTICE = 9
+    private const val READING_ANNOTATION = 10
 
     fun encode(content: LearningContent): ByteArray = when (content) {
         is ExamHeader, is ExamItem -> ExamWire.encode(content)
@@ -33,6 +34,10 @@ internal object LearningWire {
                 is QuestionDraft -> { buffer.putInt(QUESTION); writer.question(content) }
                 is LearningReview -> { buffer.putInt(REVIEW); writer.review(content) }
                 is PracticeItem -> { buffer.putInt(PRACTICE); writer.practice(content) }
+                is ReadingAnnotation -> {
+                    buffer.putInt(READING_ANNOTATION); writer.text(content.kind.name)
+                    writer.text(content.title); writer.text(content.body); writer.text(content.excerpt); writer.source(content.source)
+                }
                 is PendingPracticeItem -> { buffer.putInt(PENDING_PRACTICE); writer.pendingPractice(content) }
                 is ExamHeader, is ExamItem, is TutorRecord -> error("Payload dispatch failed")
             }
@@ -51,6 +56,8 @@ internal object LearningWire {
             QUESTION -> reader.question()
             REVIEW -> reader.review()
             PRACTICE -> reader.practice()
+            READING_ANNOTATION -> ReadingAnnotation(ReadingAnnotation.Kind.valueOf(reader.text()), reader.text(),
+                reader.text(), reader.text(), reader.source())
             PENDING_PRACTICE -> reader.pendingPractice()
             ExamWire.HEADER, ExamWire.ITEM -> ExamWire.decode(type, buffer)
             TutorWire.TYPE -> TutorWire.decode(buffer)

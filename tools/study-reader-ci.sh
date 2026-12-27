@@ -11,10 +11,25 @@ export AR_aarch64_linux_android="$TC/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 export CARGO_TARGET_DIR="$PWD/target"
 mkdir -p build/study-evidence
+javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/PaletteLayoutLifecycle.java app/src/test/java/dev/jraghavan/inkread/StudyPaletteLifecycleChecks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyPaletteLifecycleChecks
 javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyFiles.java study-tests/StudyFilesSmoke.java
 java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesSmoke build/study-evidence/notebook.pdf
 javac --release 8 -cp build/study-evidence -d build/study-evidence app/src/test/java/dev/jraghavan/inkread/StudyFilesR2Checks.java
 java -cp build/study-evidence dev.jraghavan.inkread.StudyFilesR2Checks | tee build/study-evidence/assurance-r2-publication-tests.txt
+javac --release 8 -cp build/study-evidence -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyR49Rules.java app/src/test/java/dev/jraghavan/inkread/StudyR49Checks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR49Checks | tee build/study-evidence/assurance-r49-tests.txt
+javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/{StudyEpubRange,StudyR410Routes}.java app/src/test/java/dev/jraghavan/inkread/StudyR410Checks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR410Checks | tee build/study-evidence/assurance-r410-tests.txt
+javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyR411Layout.java app/src/test/java/dev/jraghavan/inkread/StudyR411LayoutChecks.java
+javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyR412Presentation.java app/src/test/java/dev/jraghavan/inkread/StudyR412PresentationChecks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR411LayoutChecks | tee build/study-evidence/assurance-r411-tests.txt
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR412PresentationChecks | tee build/study-evidence/assurance-r412-tests.txt
+javac --release 8 -cp build/study-evidence -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/StudyEpubRange.java app/src/main/java/dev/jraghavan/inkread/StudySourceOverlay.java app/src/main/java/dev/jraghavan/inkread/StudyExcerptMenu.java app/src/test/java/dev/jraghavan/inkread/StudyR3Checks.java app/src/test/java/dev/jraghavan/inkread/StudyR31Checks.java app/src/test/java/dev/jraghavan/inkread/StudyR32Checks.java
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR3Checks | tee build/study-evidence/assurance-r3-source-tests.txt
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR31Checks | tee build/study-evidence/assurance-r31-source-tests.txt
+java -cp build/study-evidence dev.jraghavan.inkread.StudyR32Checks | tee build/study-evidence/assurance-r32-source-tests.txt
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r3-coverage.py 2>&1 | tee build/study-evidence/assurance-r3-coverage-tests.txt
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r2-coverage.py 2>&1 | tee build/study-evidence/assurance-r2-coverage-tests.txt
 javac --release 8 -d build/study-evidence app/src/main/java/dev/jraghavan/inkread/WorkspaceArchive.java
 javac --release 21 -cp build/study-evidence -d build/study-evidence "$ROOT/tools/StudyRecoveryArchive.java" "$ROOT/tools/StudyRecoveryArchiveTest.java"
@@ -79,5 +94,22 @@ python3 study-tests/closure-metrics.py assurance-patch app/build/reports/kover/r
 python3 study-tests/closure-metrics.py assurance-r1-patch app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-jvm-patch.json
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r1-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r1-coverage.json
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r2-coverage.py jvm app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r2-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r3-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r3-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r44-coverage.py 2>&1 | tee build/study-evidence/r44-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r442-coverage.py 2>&1 | tee build/study-evidence/r442-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r44-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r44-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r442-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r442-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r48-coverage.py 2>&1 | tee build/study-evidence/r48-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r49-coverage.py 2>&1 | tee build/study-evidence/r49-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r410-coverage.py 2>&1 | tee build/study-evidence/r410-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r411-coverage.py 2>&1 | tee build/study-evidence/r411-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r412-coverage.py 2>&1 | tee build/study-evidence/r412-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/test-assurance-r414-coverage.py 2>&1 | tee build/study-evidence/r414-parser-tests.log
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r48-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r48-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r49-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r49-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r410-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r410-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r411-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r411-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r412-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r412-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r414-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r414-coverage.json
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_D07_ASSURANCE_R2.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_D07_ASSURANCE_R2.md docs/STUDY_V2_D07_ASSURANCE_R3.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml

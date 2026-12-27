@@ -1,0 +1,10 @@
+{
+  "diff_sha256": "b3d91882e2ea9bf7d56dd3717a47b5551bd18b8724bd93b8602aeed8ac76d3be",
+  "source": {
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/BottomBarController.kt": "e95d154d70e23b52109e336af60b3a20eaf1aef883d3ca7a505f05986df7e9e1",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ReaderActivity.kt": "5fd30b885c2095d46d89a3c75c6570711724e4d7539c8ed6087c28e5560e539b",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ReaderChromeLifecycle.java": "23d2004c4e6af6ccba682cc79defb53cc791a73c5348f56adc46fb5d1e25970d",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ReaderControlsOverlay.kt": "7b13c4891b6326a962a83d13396cd9765bdd890bfaca6ceb4c40667c4ce25479",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ToolPalette.kt": "e69e227ba383735ad573de129bfee4e1217c756c8ff16bfa97f7a043e0ec7f11"
+  }
+}

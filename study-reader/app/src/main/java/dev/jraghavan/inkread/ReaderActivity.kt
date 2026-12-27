@@ -49,7 +49,7 @@ import java.util.concurrent.Executors
  * frame. Engine-thread-only fields ([docHandle], [bitmap], [renderBuffer], [viewW]/[viewH]) are
  * touched solely on that thread; a re-entrant close is safe (Amendment 2).
  */
-class ReaderActivity : Activity(), SurfaceHolder.Callback {
+open class ReaderActivity : Activity(), SurfaceHolder.Callback {
 
     private lateinit var surfaceView: SurfaceView
     // Chosen by capability probe, not hardcoded (#220): a device with no e-ink service is told it
@@ -177,6 +177,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     @Volatile private var tool: Tool = Tool.PEN
     /** The floating tool puck/palette overlay; created in onCreate. */
     private lateinit var toolPalette: ToolPalette
+    private lateinit var controlsHost: FrameLayout
+    private val chromeLifecycle = ReaderChromeLifecycle()
 
     /** Whether the reader has asked for the tool palette to run across the top (#200). */
     private val paletteHorizontal: Boolean get() = AppSettings.toolbarHorizontal(this)
@@ -245,6 +247,9 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
      *  bookmarks, Contents, annotations list, library, go-home (SRP). */
     private val bottomBar = BottomBarController(object : BottomBarController.Host {
         override val activity get() = this@ReaderActivity
+        override val controlsHost get() = this@ReaderActivity.controlsHost
+        override fun controlsVisibilityChanged(showing: Boolean) = onControlsVisibilityChanged(showing)
+        override fun saveAndBack() = requestSaveAndBack()
         override val docHandle get() = this@ReaderActivity.docHandle
         override val pageCount get() = this@ReaderActivity.pageCount
         override val currentPage get() = this@ReaderActivity.currentPage
@@ -280,12 +285,18 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         override val currentPage get() = this@ReaderActivity.currentPage
         override fun selectionTarget() = this@ReaderActivity.selectionTarget()
         override fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) = this@ReaderActivity.sendExcerpt(target, text, range)
+        override fun sendExcerptFor(target: StudySelectionTarget, text: String, range: String?, destination: StudyR410Routes.Destination) =
+            this@ReaderActivity.sendExcerpt(target, text, range, destination)
         override fun pageExcerpt(target: StudySelectionTarget, text: String, range: String?, finish: Boolean) =
             this@ReaderActivity.pageExcerpt(target, text, range, finish)
         override fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step) =
             this@ReaderActivity.continuousPdf(target, range, step)
+        override fun continuousEpub(target: StudySelectionTarget, range: String, text: String, step: StudyContinuousPdfDraft.Step) =
+            this@ReaderActivity.continuousEpub(target, range, text, step)
+        override fun registerHighlight(target: StudySelectionTarget, text: String, range: String?) =
+            this@ReaderActivity.registerHighlight(target, text, range)
         override fun clearPageExcerpt() {
-            pageExcerptDraft.clear(); continuousPdfDraft.clear()
+            pageExcerptDraft.clear(); continuousPdfDraft.clear(); continuousEpubDraft.clear()
             Toast.makeText(this@ReaderActivity, "Multi-page excerpt cleared", Toast.LENGTH_SHORT).show()
         }
         override val viewW get() = this@ReaderActivity.viewW
@@ -470,7 +481,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // is at the right orientation. configChanges=orientation keeps us from recreating.
         requestedOrientation = displayPrefs.orientation
         // Prove the JNI boundary up front (RR1-AC2). Cheap; fine on the UI thread.
-        NativeBridge.nativeHello()
+        verifyNativeStartup()
 
         // What did HomeActivity ask us to open? (a specific book / the picker / else resume.)
         requestPick = intent.getBooleanExtra(EXTRA_PICK, false)
@@ -591,7 +602,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
             // EPD reflects its new position (the earlier puck "vanished" for lack of this refresh).
             onChrome = { engine.execute { repaintPanel() } },
             onUndo = { lasso.inkUndo() },
-            onRedo = { lasso.inkRedo() },
+            onRedo = { lasso.inkRedo() }, onReaderMenu = { bottomBar.showBottomBar() }, onSaveBack = { requestSaveAndBack() },
             // Reopen the toolbar where the reader last parked it (#200) rather than at the default
             // dock — repositioning it on every document open was the standing annoyance.
             orientation = if (paletteHorizontal) {
@@ -640,7 +651,10 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         stylus.penWidthIndex = prefs
             .getInt(KEY_PEN_WIDTH, StylusInkController.DEFAULT_PEN_WIDTH_INDEX)
             .coerceIn(0, StylusInkController.PEN_WIDTHS.size - 1)
-        setContentView(root)
+        controlsHost = FrameLayout(this).apply {
+            addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        setContentView(controlsHost)
     }
 
     // ---- SurfaceHolder lifecycle → core (RR21-FR4) ----
@@ -688,16 +702,19 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // releases pen ownership when another window (e.g. the picker) takes focus (RR19). PEN
         // re-claims ink; a non-pen tool keeps it released so the stylus still selects/erases.
         if (hasFocus) applyToolInkState("focus") else { stylus.cancelErase(); ink.teardown() }
+        if (chromeLifecycle.focusChanged(hasFocus)) restoreReaderChrome()
     }
 
     override fun onResume() {
         super.onResume()
         if (!workspaceReader) return
         if (!closingStudy) stylus.resumeCapture()
+        val restoreChrome = chromeLifecycle.resume()
         // Re-apply ink state as soon as we're foreground. Belt-and-suspenders with
         // onWindowFocusChanged: the Supernote's window-focus events are flaky (the window can go
         // "Gone" right after launch), so onResume is the reliable foreground signal.
         applyToolInkState("resume")
+        if (restoreChrome) restoreReaderChrome()
         // Bring a daily issue in line with the selected layout style (ADR-INKREAD-0018 D3): reopen it
         // if the rebuild already landed, or show Loading now if a restyle is still in flight, so the
         // old layout is never left on screen while the new one is prepared.
@@ -710,6 +727,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     override fun onPause() {
         super.onPause()
         if (!workspaceReader) return
+        chromeLifecycle.pause()
+        bottomBar.dismissControls()
         // Record the finished reading session (time read + pages advanced) before tearing down.
         if (docHandle != 0L && sessionStartMs > 0L && currentBookId.isNotEmpty()) {
             val minutes = ((SystemClock.elapsedRealtime() - sessionStartMs) / 60_000L).toInt()
@@ -846,9 +865,40 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private fun selectionTarget() = StudySelectionTarget(docHandle, studyGeneration, currentPage,
         viewW, viewH, zoom, panX, panY, tool.name, 0L)
 
-    private var sourceRangeHighlight: Pair<Int, List<SelBox>>? = null
+    private val sourceOverlay = StudySourceOverlay<List<SelBox>>()
     private val pageExcerptDraft = StudyPageExcerptDraft()
     private val continuousPdfDraft = StudyContinuousPdfDraft()
+    private val continuousEpubDraft = StudyContinuousEpubDraft()
+
+    private fun sourceLayoutKey(): List<Any> = listOf(currentBookId, docHandle, studyGeneration, viewW, viewH,
+        pageCount, zoom, panX, panY, reflowOn, displayPrefs.fit, displayPrefs.cropAuto,
+        displayPrefs.cropMargin, displayPrefs.textScale, displayPrefs.fontName,
+        displayPrefs.lineSpacingMult, displayPrefs.alignment)
+
+    private fun restoreSourceSelection(handle: Long, locator: String, reflow: Boolean): StudySourceOverlay.Restored<List<SelBox>> {
+        val restored = WireCodec.decodeSelection(if (reflow) NativeBridge.nativeStudyRestoreReflowRange(handle, locator)
+            else NativeBridge.nativeStudyRestoreFixedRange(handle, locator))
+        return StudySourceOverlay.Restored(restored.text.trim(), restored.boxes, restored.boxes.isNotEmpty())
+    }
+
+    private fun continuousEpub(target: StudySelectionTarget, range: String, text: String, step: StudyContinuousPdfDraft.Step) {
+        val edition = currentBookId
+        val key = sourceLayoutKey()
+        StudyEpubRange.submit<Pair<String, String>?>(engine, { runOnUiThread(it) },
+            { !closingStudy && lasso.valid(target) && sourceLayoutKey() == key },
+            { StudyEpubRange.capture(edition, target.page, target.zoom, target.panX, target.panY,
+                displayPrefs.cropAuto, displayPrefs.fit, { lasso.valid(target) && sourceLayoutKey() == key },
+                { NativeBridge.nativeCurrentPage(target.handle) }, range, text.trim(),
+                { NativeBridge.nativeSelectionPins(target.handle, target.page, 0f, 0f, 1f, 1f) },
+                { WireCodec.decodeSelection(NativeBridge.nativeTextInRect(target.handle, target.page, 0f, 0f, 1f, 1f)).text.trim() },
+                { locator -> WireCodec.decodeSelection(NativeBridge.nativeStudyRestoreReflowRange(target.handle, locator)).let { if (it.isEmpty) null else it.text.trim() } }) },
+            { if (docHandle == target.handle && runCatching { NativeBridge.nativeCurrentPage(target.handle) != target.page }.getOrDefault(false)) repaintPanel() },
+            { verified -> continuousEpubDraft.accept(step, target, edition, range, text.trim(), verified.locator, verified.text, key) },
+            { value ->
+                if (value != null) sendExcerpt(target, value.first, value.second)
+                else Toast.makeText(this, "EPUB page captured. Turn to the next page.", Toast.LENGTH_LONG).show()
+            }, { Toast.makeText(this, "Use adjacent, fully anchored EPUB pages and exact page boundaries.", Toast.LENGTH_LONG).show() })
+    }
 
     private fun continuousPdf(target: StudySelectionTarget, range: String, step: StudyContinuousPdfDraft.Step) {
         if (closingStudy || !lasso.valid(target)) return
@@ -893,7 +943,26 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         if (result.isFailure) Toast.makeText(this, "Select adjacent pages in the same view; clear the excerpt to restart.", Toast.LENGTH_LONG).show()
     }
 
-    private fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?) {
+    /** Register exact selected text only after the original native ink has been flushed.
+     * Separate stores: a register failure never rolls back or deletes native ink. */
+    private fun registerHighlight(target: StudySelectionTarget, text: String, range: String?) {
+        if (!workspaceReader || !StudyR410Routes.exact(range)) return
+        val result = runCatching {
+            require(lasso.valid(target) && NativeBridge.nativeCurrentPage(target.handle) == target.page)
+            val excerpt = StudyExcerpt.create(text, currentBookId, requireNotNull(range))
+            val root = StudyWorkspace.root(this)
+            val file = File(Books.dir(this), currentBookId)
+            require(file.canonicalFile == File(requireNotNull(currentDocPath)).canonicalFile)
+            StudyReadingAnnotations.register(root, file, excerpt, org.vaachak.study.core.vault.AndroidLearningKey,
+                ::flushStudyInk) { StudyWorkspace.root(this) }
+        }
+        if (result.isFailure) runOnUiThread {
+            Toast.makeText(this, "Highlight register unavailable. Check saved ink; no ink was removed.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun sendExcerpt(target: StudySelectionTarget, text: String, range: String?,
+                            destination: StudyR410Routes.Destination = StudyR410Routes.Destination.FLASHCARD) {
         if (closingStudy || !lasso.valid(target)) return
         if (!StudyExcerpt.validText(text)) {
             Toast.makeText(this, "Select a shorter excerpt (up to 4096 UTF-8 bytes)", Toast.LENGTH_LONG).show()
@@ -914,15 +983,16 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     id.endsWith(".epub") -> range?.takeIf { it.startsWith("range:") || it.startsWith(org.vaachak.study.core.PageExcerptLocator.PREFIX) } ?: "pin:${NativeBridge.nativeStudyPagePin(target.handle)}"
                     else -> error("Unsupported source")
                 }
+                if (destination != StudyR410Routes.Destination.FLASHCARD) require(StudyR410Routes.exact(location))
                 val excerpt = StudyExcerpt.create(text, id, location)
                 // The native range was captured directly from this selection. Reopening validates
                 // both endpoints again against the new pagination before navigating.
                 require(closeDocument())
                 Intent().putExtra(StudyExcerpt.TEXT, excerpt.text).putExtra(StudyExcerpt.EDITION, id)
-                    .putExtra(StudyExcerpt.LOCATION, location)
+                    .putExtra(StudyExcerpt.LOCATION, location).putExtra(StudyR410Routes.EXTRA, destination.name)
             }
             runOnUiThread {
-                result.onSuccess { pageExcerptDraft.clear(); continuousPdfDraft.clear(); setResult(RESULT_OK, it); finish() }.onFailure {
+                result.onSuccess { pageExcerptDraft.clear(); continuousPdfDraft.clear(); continuousEpubDraft.clear(); setResult(RESULT_OK, it); finish() }.onFailure {
                     closingStudy = false; stylus.resumeCapture()
                     Toast.makeText(this, "Cannot return excerpt. Check source and saved ink.", Toast.LENGTH_LONG).show()
                 }
@@ -933,8 +1003,18 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     @Deprecated("Platform back callback retained for API 27")
     override fun onBackPressed() {
         if (!workspaceReader) { finish(); return }
+        if (closingStudy || bottomBar.dismissControls()) return
+        requestSaveAndBack()
+    }
+
+    /** Explicit Save & back is not the modal Back gesture. Both chrome controls share this
+     * durable exit, and claim closing before dismissing the overlay or queuing a repaint. */
+    private fun requestSaveAndBack() {
+        if (!workspaceReader) { finish(); return }
         if (closingStudy) return
         closingStudy = true
+        bottomBar.dismissControls()
+        setFirmwareWritable(false)
         lasso.invalidate()
         pendingPageDelta = 0
         autoTurn.stop()
@@ -946,6 +1026,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                 else {
                     closingStudy = false
                     stylus.resumeCapture()
+                    applyToolInkState("save failure")
+                    restoreReaderChrome()
                     Toast.makeText(this, "Ink save failed. Free storage and retry Back; keep this reader open.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -1185,32 +1267,16 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
                     .getString(bookId, null)?.takeIf { it.startsWith("pin:") } else null
             intent.removeExtra(EXTRA_STUDY_SOURCE)
             intent.removeExtra(EXTRA_STUDY_EDITION)
-            sourceRangeHighlight = null
+            sourceOverlay.clear()
             if (sourceTarget != null) {
                 val reached = runCatching {
-                    when {
-                        sourceTarget.startsWith("pdf-glyph-v1:") && path.endsWith(".pdf") -> {
-                            val restored = WireCodec.decodeSelection(NativeBridge.nativeStudyRestoreFixedRange(docHandle, sourceTarget))
-                            if (!restored.isEmpty) sourceRangeHighlight = NativeBridge.nativeCurrentPage(docHandle) to restored.boxes
-                            !restored.isEmpty
-                        }
-                        sourceTarget.startsWith("pdf-page:") && path.endsWith(".pdf") -> {
-                            val target = sourceTarget.substringAfter(':').toInt()
-                            require(target in 0 until pageCount)
-                            NativeBridge.nativeJumpToPage(docHandle, target)
-                            NativeBridge.nativeCurrentPage(docHandle) == target
-                        }
-                        sourceTarget.startsWith("pin:") && path.endsWith(".epub") ->
-                            NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget.removePrefix("pin:"))
-                        sourceTarget.startsWith("range:") && path.endsWith(".epub") -> {
-                            val restored = WireCodec.decodeSelection(NativeBridge.nativeStudyRestoreReflowRange(docHandle, sourceTarget))
-                            if (!restored.isEmpty) {
-                                sourceRangeHighlight = NativeBridge.nativeCurrentPage(docHandle) to restored.boxes
-                                true
-                            } else NativeBridge.nativeStudyJumpPin(docHandle, sourceTarget)
-                        }
-                        else -> false
-                    }
+                    sourceOverlay.openTarget(sourceLayoutKey(), path, sourceTarget, pageCount, displayPrefs.cropAuto, zoom,
+                        { NativeBridge.nativeCurrentPage(docHandle) }, { NativeBridge.nativeJumpToPage(docHandle, it) },
+                        { NativeBridge.nativeStudyJumpPin(docHandle, it) }, { restoreSourceSelection(docHandle, it, false) },
+                        { restoreSourceSelection(docHandle, it, true) }, { locator ->
+                            val segments = org.vaachak.study.core.PageExcerptLocator.decode(locator, true)
+                            StudySourceOverlay.Pages(segments.associate { it.page to it.locator }, segments.first().page, segments.first().text)
+                        })
                 }.getOrDefault(false)
                 if (!reached) runOnUiThread {
                     Toast.makeText(this, "Source location unavailable; showing saved reading position", Toast.LENGTH_LONG).show()
@@ -1402,6 +1468,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // Render-path timing (Rendering M1 observability): core render → copy → composite → blit.
         // Cheap to measure; per-render detail is gated behind diag, and any render that approaches
         // the e-ink budget is surfaced at I-level so slowness shows up without a debug build.
+        if (sourceOverlay.active()) sourceOverlay.preparePage(sourceLayoutKey(), { NativeBridge.nativeCurrentPage(handle) },
+            org.vaachak.study.core.PdfGlyphLocator::page, { restoreSourceSelection(handle, it, false) })
         try {
             buf.clear()
             NativeBridge.renderPage(handle, buf)
@@ -1428,9 +1496,8 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // The active in-document search hit's highlight boxes (RR2), if it lives on this page.
         val searchHl = search.highlightForPage(currentPage)
         if (searchHl.isNotEmpty()) overlays.drawSearchHighlight(cv, searchHl)
-        // One-shot source highlight; never persist it as ink or carry it across a later layout.
-        sourceRangeHighlight?.takeIf { it.first == currentPage }?.let { overlays.drawSearchHighlight(cv, it.second) }
-        sourceRangeHighlight = null
+        // Repaint validated boxes in the same layout; never write these overlays as ink.
+        if (sourceOverlay.active()) sourceOverlay.get(sourceLayoutKey(), currentPage)?.let { overlays.drawSearchHighlight(cv, it) }
         // Zoom minimap (top-right): full page + the current viewport window (RR5-FR3). The fit
         // thumbnail it draws is captured lazily when zoom is first engaged (captureFitThumb), not on
         // every fit-page turn — so ordinary reading pays no per-flip scale + alloc.
@@ -2128,8 +2195,72 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
         // setup() re-enables the writable area each call (incl. on focus regain), so re-assert here
         // for every reason. setWritable rides the service_myservice binder (works for a sideloaded
         // app); enableFullUiAuto is SELinux-blocked.
-        val inkWritable = tool == Tool.PEN
-        ink.setWritable(inkWritable)
+        val inkWritable = chromeLifecycle.penWritable(tool == Tool.PEN) && !closingStudy
+        setFirmwareWritable(inkWritable)
+    }
+
+    /** Overlay transitions are UI events, never part of the stylus MOVE/render path. */
+    private fun onControlsVisibilityChanged(showing: Boolean) {
+        val recoverForeground = chromeLifecycle.controlsChangedAndSyncPalette(showing) {
+            toolPalette.setModalBlocked(showing)
+        }
+        if (!recoverForeground || closingStudy) return
+        mainHandler.removeCallbacks(pendingCentreMenu)
+        if (showing) {
+            autoTurn.stop()
+            // Commit accepted pen points before the queued page rebuild. Do not leave a live
+            // writable firmware layer over the controls.
+            stylus.cancelPendingOnPause()
+            stylus.resumeCapture()
+            stylus.scheduleInkFlush()
+        }
+        applyToolInkState("controls")
+        restoreReaderChrome()
+    }
+
+    private fun restoreReaderChrome() {
+        if (!::controlsHost.isInitialized || closingStudy) return
+        val ticket = chromeLifecycle.revision()
+        val refresh = { controlsHost.post { chromeLifecycle.repaintWhenIdle(ticket, chromeRecovery) }; Unit }
+        if (bottomBar.controlsShowing) refresh() else toolPalette.restoreChrome(refresh)
+    }
+
+    private val chromeRecovery = object : ReaderChromeLifecycle.Recovery {
+        override fun available() = !closingStudy && controlsHost.isAttachedToWindow
+        override fun busy() = controlsHost.isLayoutRequested || stylus.strokeInProgress ||
+            SystemClock.uptimeMillis() - lastStylusMs <= PALM_REJECT_MS
+        override fun stylusVersion() = lastStylusMs
+        override fun hasDocument() = docHandle != 0L && !closingStudy
+        override fun postUi(action: Runnable, delayMillis: Long) { mainHandler.postDelayed(action, delayMillis) }
+        override fun postEngine(action: Runnable) { engine.execute(action) }
+        override fun rebuildCurrentPage() {
+            // Resolve the current page on the engine thread and drive the policy command
+            // path proven by ToolOptions recovery. This is not navigation or a page turn.
+            try {
+                rebuildNativeChromePage()
+            } catch (e: RuntimeException) {
+                Log.e(TAG, "Reader chrome recovery failed", e)
+            }
+        }
+    }
+
+    // Narrow hardware boundaries: host integration exercises the real Activity and chrome
+    // callbacks without loading ARM JNI or claiming an EPD service. The registered Activity
+    // always executes these native implementations; no runtime QA option or alternate UI.
+    protected open fun verifyNativeStartup() {
+        NativeBridge.nativeHello()
+    }
+
+    protected open fun setFirmwareWritable(writable: Boolean) {
+        ink.setWritable(writable)
+    }
+
+    protected open fun rebuildNativeChromePage() {
+        val commands = NativeBridge.nativeJumpToPage(docHandle, currentPage)
+        ink.clearAll()
+        renderAndBlit(deferLinks = true)
+        adapter.executeAll(WireCodec.decodeCommands(commands))
+        refreshCurrentLinks()
     }
 
     /** Wipe the firmware ink overlay (engine thread) — used after a non-pen gesture so its transient
@@ -2241,8 +2372,13 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     private fun flushStudyInk(): Boolean {
         val h = docHandle
         if (h == 0L) return true
-        return try { NativeBridge.nativeInkSave(h); true }
+        return try { persistNativeStudyInk(h); true }
         catch (e: RuntimeException) { Log.e(TAG, "Ink flush failed"); false }
+    }
+
+    /** The real Activity always persists through JNI; host tests substitute only this boundary. */
+    protected open fun persistNativeStudyInk(handle: Long) {
+        NativeBridge.nativeInkSave(handle)
     }
 
     private fun reportUnsavedInk() {
@@ -2252,7 +2388,7 @@ class ReaderActivity : Activity(), SurfaceHolder.Callback {
     /** Voluntary swaps and layout closes must not discard unsaved ink. Android may still force
      * destruction; it cannot be vetoed, so warn and release the handle rather than leaking it. */
     private fun closeDocument(force: Boolean = false): Boolean {
-        sourceRangeHighlight = null
+        sourceOverlay.clear()
         val h = docHandle
         if (h == 0L) return true
         if (!flushStudyInk()) {

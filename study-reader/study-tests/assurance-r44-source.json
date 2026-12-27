@@ -1,0 +1,13 @@
+{
+  "diff_sha256": "eda992b1323fcf665a11d34bda6ad5591319ed32d2aa6d9a595498bf8b238562",
+  "source": {
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/BottomBarController.kt": "e95d154d70e23b52109e336af60b3a20eaf1aef883d3ca7a505f05986df7e9e1",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/LassoController.kt": "30946de77bd38757df618b603804c0f255fd29ce5ba7eb71d15ad888d75d890a",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/PaletteLayoutLifecycle.java": "4dd1f79d164b1ba9643ffa7fb203ae909b6e7f7e4f268a68da339196169ad529",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyDialogChrome.kt": "331b3b4a47f729f2cc3a8d748daf18248cea7693e10a5a005aadacba40e1c9e2",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "10a9657752d327ec5f12fb8944a5745c575d99b5fded75eec67606cafe17e201",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt": "5f7d3f8620a8af16c0dcd9d1a69358a380a96822c54a1b11e5d92510edbc9280",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR46Layout.java": "c3324da27fe8b9fa673fd0207e0bb6832b71629f69303da52696a1eddb44a29d",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/ToolPalette.kt": "e69e227ba383735ad573de129bfee4e1217c756c8ff16bfa97f7a043e0ec7f11"
+  }
+}

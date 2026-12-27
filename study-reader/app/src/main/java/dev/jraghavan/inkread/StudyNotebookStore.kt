@@ -17,8 +17,10 @@ internal class StudyNotebookStore(private val books: File, private val metadata:
             require(title.isNotBlank() && title.length <= 100 && '\u0000' !in title)
             require(sourceId == null || sourceId.matches(Regex("[0-9a-f]{64}\\.(pdf|epub)")))
             require(target == null || (sourceId != null && target.length in 1..8192 &&
-                ((sourceId.endsWith(".pdf") && target.matches(Regex("pdf-page:[0-9]{1,9}"))) ||
-                 (sourceId.endsWith(".epub") && target.startsWith("pin:")))))
+                ((sourceId.endsWith(".pdf") && (target.matches(Regex("pdf-page:[0-9]{1,9}")) ||
+                    (target.startsWith("pdf-glyph-v1:") && runCatching { org.vaachak.study.core.PdfGlyphLocator.page(requireNotNull(target)) }.isSuccess))) ||
+                 (sourceId.endsWith(".epub") && (target.startsWith("pin:") ||
+                    (target.startsWith("range:") && StudyEpubRange.validSelection(target)))))))
         }
     }
     private fun name(id: String): String {

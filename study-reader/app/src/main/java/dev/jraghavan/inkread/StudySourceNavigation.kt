@@ -22,7 +22,7 @@ internal object StudySourceNavigation {
             val segments = PageExcerptLocator.decode(locator, pdf)
             return Destination("Open ${segments.size} selected excerpts", null, segments.map {
                 Choice("Capture page ${it.page.toLong() + 1}: ${it.text.replace('\n', ' ').take(80)}", it.locator)
-            })
+            } + if (pdf) listOf(Choice("Open all captured PDF pages", locator)) else emptyList())
         }
         val label = when {
             locator == null -> "Return to source publication"

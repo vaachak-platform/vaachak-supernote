@@ -7,17 +7,47 @@
          White costs nothing and matches the paper the whole app is drawn on. -->
     <style name="InkRead" parent="@android:style/Theme.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:alertDialogTheme">@style/StudyDialog</item>
+    </style>
+
+    <!-- Approved large-format Study dialog: use actual framework window chrome and
+         keep the existing action callbacks, focus ownership and secure flags. -->
+    <style name="StudyDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@android:color/black</item>
+        <item name="android:textColorPrimary">@android:color/black</item>
+        <item name="android:windowMinWidthMajor">84%</item>
+        <item name="android:windowMinWidthMinor">84%</item>
+        <item name="android:buttonBarButtonStyle">@style/StudyDialog.Button</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/StudyDialog.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/StudyDialog.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/StudyDialog.Button</item>
+        <item name="android:listPreferredItemHeight">61dp</item>
+        <item name="android:listPreferredItemHeightSmall">61dp</item>
+        <item name="android:listPreferredItemHeightLarge">61dp</item>
+    </style>
+
+    <!-- Theme fallback uses a 1dp margin above the approved minimum to avoid
+         nearest-pixel rounding below 60×56dp. Home also enforces ceil in code. -->
+    <style name="StudyDialog.Button" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:minHeight">61dp</item>
+        <item name="android:minWidth">57dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@android:color/black</item>
     </style>
 
     <!-- Consistent dialog theme for the reader (ADR-INKREAD-0008): monochrome accents so buttons
          and controls read on e-ink instead of the platform's blue/teal default. -->
-    <style name="InkDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <style name="InkDialog" parent="@style/StudyDialog">
         <item name="android:colorAccent">@android:color/black</item>
         <item name="android:textColorPrimary">@android:color/black</item>
         <!-- Rounded white card with a black keyline (Inkwell language), instead of the flat sheet. -->
         <item name="android:windowBackground">@drawable/ink_dialog_bg</item>
         <item name="android:windowTitleStyle">@style/InkDialog.Title</item>
         <item name="android:buttonBarButtonStyle">@style/InkDialog.Button</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/InkDialog.Button</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/InkDialog.Button</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/InkDialog.Button</item>
     </style>
 
     <!-- Serif display title — carries the home screen's voice into platform dialogs. -->
@@ -28,7 +58,7 @@
     </style>
 
     <!-- Monochrome, mono-spaced, letter-spaced action buttons (Cancel / OK etc.). -->
-    <style name="InkDialog.Button" parent="@android:style/Widget.Material.Button.Borderless">
+    <style name="InkDialog.Button" parent="@style/StudyDialog.Button">
         <item name="android:fontFamily">monospace</item>
         <item name="android:textColor">@android:color/black</item>
         <item name="android:textStyle">bold</item>
