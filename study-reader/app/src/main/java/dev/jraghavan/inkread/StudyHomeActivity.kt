@@ -411,10 +411,25 @@ class StudyHomeActivity : Activity() {
             }
         }
     }
+    /** Keep a single cover child. A recycled row cannot attach a stale bitmap. */
+    internal fun showCachedCover(slot: FrameLayout, placeholder: TextView, bitmap: android.graphics.Bitmap) {
+        if (placeholder.parent !== slot || slot.childCount != 1) {
+            bitmap.recycle()
+            return
+        }
+        val image = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setImageBitmap(bitmap)
+        }
+        slot.removeView(placeholder)
+        slot.addView(image, FrameLayout.LayoutParams(-1, -1))
+    }
+
     private fun catalogCard(file:File,notebook:Boolean,cover:Boolean) {
         panel(title(file)) {
             if(cover) {
-                val image=ImageView(this).apply { adjustViewBounds=true;scaleType=ImageView.ScaleType.FIT_CENTER;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 val coverSlot=FrameLayout(this).apply {
                     tag="study-r46-cover"
                     background=GradientDrawable().apply { setColor(Color.WHITE);setStroke(dp(1).coerceAtLeast(1),Color.BLACK);cornerRadius=dp(6).toFloat() }
@@ -425,9 +440,7 @@ class StudyHomeActivity : Activity() {
                     contentDescription="No cached cover · ${file.extension.uppercase(java.util.Locale.ROOT)}"
                 }
                 coverSlot.addView(placeholder,FrameLayout.LayoutParams(-1,-1))
-                coverSlot.addView(image,FrameLayout.LayoutParams(-1,-1))
                 body.addView(coverSlot,LinearLayout.LayoutParams(-1,dp(128)))
-                image.visibility=View.GONE
                 val root=loadedRoot;val generation=renderGeneration
                 worker.execute {
                     if(generation!=renderGeneration || !allowed()) return@execute
@@ -442,8 +455,8 @@ class StudyHomeActivity : Activity() {
                         } else null
                     }.getOrNull()
                     if(bitmap!=null) runOnUiThread {
-                        if(!isDestroyed && allowed() && loadedRoot==root && generation==renderGeneration && image.isAttachedToWindow) {
-                            image.setImageBitmap(bitmap);image.visibility=View.VISIBLE;placeholder.visibility=View.GONE
+                        if(!isDestroyed && allowed() && loadedRoot==root && generation==renderGeneration && placeholder.isAttachedToWindow) {
+                            showCachedCover(coverSlot, placeholder, bitmap)
                         } else bitmap.recycle()
                     }
                 }

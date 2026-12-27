@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isInvisible
 import android.widget.FrameLayout
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -151,7 +152,9 @@ class StudyR481ReaderLifecycleHostTest {
             // A subsequent actual transition must recover despite the earlier failure.
             open()
             val actualPalette = named(root,"Reader controls").parent as View
-            assertEquals("Expanded palette must be hidden while modal",View.INVISIBLE,actualPalette.visibility)
+            assertTrue("Expanded palette must be hidden while modal",actualPalette.isInvisible)
+            assertFalse(actualPalette.isEnabled)
+            assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,(actualPalette as ViewGroup).descendantFocusability)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,actualPalette.importantForAccessibility)
             handle(0L)
             controller.pause();resumed=false
@@ -160,6 +163,8 @@ class StudyR481ReaderLifecycleHostTest {
             // The overlay is already dismissed; its palette state must be restored even
             // though the lifecycle correctly forbids a foreground repaint while paused.
             assertEquals("Paused modal dismissal must unblock the palette",View.VISIBLE,actualPalette.visibility)
+            assertTrue(actualPalette.isEnabled)
+            assertEquals(ViewGroup.FOCUS_BEFORE_DESCENDANTS,(actualPalette as ViewGroup).descendantFocusability)
             assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO,actualPalette.importantForAccessibility)
             controller.resume();resumed=true
             settle(root,engine)

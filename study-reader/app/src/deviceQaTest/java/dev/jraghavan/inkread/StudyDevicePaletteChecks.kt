@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.accessibility.AccessibilityNodeInfo
-import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.json.JSONObject
@@ -137,7 +136,6 @@ internal class StudyDevicePaletteChecks(private val activity: ReaderActivity) {
             while(!witness.complete()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50)
             assertTrue("Actual window did not consume exact DOWN/${if(cancel) "CANCEL" else "UP"} for $label: ${witness.summary()}",witness.accepted())
         } finally {
-            Log.i("StudyQaInput","window-delivery $label cancel=$cancel: ${witness.summary()}")
             ui {
                 check(activity.window.callback===observer) { "Reader window callback changed during input witness" }
                 activity.window.callback=original
@@ -214,7 +212,6 @@ internal class StudyDevicePaletteChecks(private val activity: ReaderActivity) {
                 node.actionList.any {it.id==AccessibilityNodeInfo.ACTION_CLICK} &&
                 freshBounds.contains(target.centerX(),target.centerY()) && target.contains(freshBounds.centerX(),freshBounds.centerY()))
             val result=node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            Log.i("StudyQaInput","accessibility-action $label accepted=$result; menu=$fromMenu; $observation")
             assertTrue("Actual accessibility action rejected for $label: $observation; ${details()}",result)
         } finally {candidate?.recycle()}
         i.waitForIdleSync()
@@ -337,7 +334,6 @@ internal class StudyDevicePaletteChecks(private val activity: ReaderActivity) {
         stable(required+grip)
         engine.submit {}.get(90,TimeUnit.SECONDS)
         foreground("notebook raster recovery")
-        Log.i("StudyVisualCapture","Actual notebook palette collapsed/reopened and engine drained")
     }
 
     fun stepPdfZoom(increase: Boolean) {

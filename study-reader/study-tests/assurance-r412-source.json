@@ -1,7 +1,7 @@
 {
-  "diff_sha256": "a9ffd71593339cc39cf795ec91d0a688930f5dfa122e273b831aaa672e9f195b",
+  "diff_sha256": "886d1e6c21ffeacf93197f6237bbf7a4e8f58f14858044a34c16b16690eefe15",
   "source": {
-    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "10a9657752d327ec5f12fb8944a5745c575d99b5fded75eec67606cafe17e201",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "43e300f93f994c354a55474046cae6aca1fc0798f681fc16e301357add554367",
     "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt": "5f7d3f8620a8af16c0dcd9d1a69358a380a96822c54a1b11e5d92510edbc9280",
     "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR412Presentation.java": "27c9d45b2c29c98d8b663a0610b8383597421d347c66e74f6299a6d7046a07fa"
   }

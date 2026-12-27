@@ -1,73 +1,54 @@
-diff --git a/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt
-index 4816df0..7585195 100644
---- a/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt
 +++ b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt
-@@ -50,0 +51 @@ class StudyHomeActivity : Activity() {
-+    private var annotationFilter = StudyR412Presentation.AnnotationFilter.ALL
-@@ -277,0 +279,3 @@ class StudyHomeActivity : Activity() {
-+                collectionNames().take(3).forEach { (id, name) ->
-+                    action("Collection: $name") { collection = id; libraryQuery = ""; navigate("Library") }
-+                }
-@@ -355,0 +360,5 @@ class StudyHomeActivity : Activity() {
-+        action("Type: ${annotationFilter.label}") {
-+            val filters = StudyR412Presentation.AnnotationFilter.values()
-+            choose("Note type", filters.map { it.label }) { index -> annotationFilter = filters[index]; offset = 0; render() }
-+        }
-+        label("Passage records are separate from native ink; removing a record does not erase handwriting.",17f)
-@@ -358 +367,2 @@ class StudyHomeActivity : Activity() {
--            listOf(note.title, note.body, note.excerpt).any { value -> value.contains(query, ignoreCase = true) }
-+            annotationFilter.accepts(note.kind == ReadingAnnotation.Kind.NOTE) &&
-+                listOf(note.title, note.body, note.excerpt).any { value -> value.contains(query, ignoreCase = true) }
-@@ -398,0 +409 @@ class StudyHomeActivity : Activity() {
-+                annotationFilter = StudyR412Presentation.AnnotationFilter.ALL
-diff --git a/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt
-index 53d3445..6757449 100644
---- a/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt
+@@ -0,0 +51 @@
+@@ -0,0 +279 @@
+@@ -0,0 +280 @@
+@@ -0,0 +281 @@
+@@ -0,0 +360 @@
+@@ -0,0 +361 @@
+@@ -0,0 +362 @@
+@@ -0,0 +363 @@
+@@ -0,0 +364 @@
+@@ -0,0 +367 @@
+@@ -0,0 +368 @@
+@@ -0,0 +409 @@
 +++ b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt
-@@ -98,0 +99 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
-+                .sortedWith(compareBy<LearningEntry> { (it.content as TutorTopic).sequence }.thenBy { it.id })
-@@ -101,0 +103,12 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
-+                    val records = data.tutorEntries()
-+                    topics.take(3).forEach { row ->
-+                        val value = row.content as TutorTopic
-+                        val lesson = records.firstOrNull { (it.content as? TutorLesson)?.topic?.matches(row) == true }
-+                        val completed = records.any {
-+                            val run = it.content as? TutorLessonRun
-+                            lesson != null && run != null && run.state == TutorRunState.COMPLETED && run.frozen.topic.matches(row) && run.lesson.matches(lesson)
-+                        }
-+                        val blocked = TutorLedger(data.entries).blockers(row.ref()).isNotEmpty()
-+                        label("${value.title} · ${StudyR412Presentation.topicStatus(lesson != null, completed, blocked)}",17f)
-+                        action("Open topic: ${value.title}") { ui.shell("Learning topic",true); topic(row); action("Back to Tutor") { ui.navigate("Tutor") } }
-+                    }
-diff --git a/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR412Presentation.java b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR412Presentation.java
-new file mode 100644
-index 0000000..9d721f7
---- /dev/null
+@@ -0,0 +99 @@
+@@ -0,0 +103 @@
+@@ -0,0 +104 @@
+@@ -0,0 +105 @@
+@@ -0,0 +106 @@
+@@ -0,0 +107 @@
+@@ -0,0 +108 @@
+@@ -0,0 +109 @@
+@@ -0,0 +110 @@
+@@ -0,0 +111 @@
+@@ -0,0 +112 @@
+@@ -0,0 +113 @@
+@@ -0,0 +114 @@
 +++ b/study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR412Presentation.java
-@@ -0,0 +1,26 @@
-+/* SPDX-License-Identifier: AGPL-3.0-only */
-+package dev.jraghavan.inkread;
-+
-+/** Pure display rules. No access to the renderer, vault or handwriting stores. */
-+final class StudyR412Presentation {
-+    private StudyR412Presentation() {}
-+
-+    enum AnnotationFilter {
-+        ALL("All"), NOTES("Text notes"), HIGHLIGHTS("Highlighted passages");
-+        private final String label;
-+
-+        AnnotationFilter(String label) { this.label = label; }
-+        public String getLabel() { return label; }
-+
-+        boolean accepts(boolean note) {
-+            return this == ALL || (note ? this == NOTES : this == HIGHLIGHTS);
-+        }
-+    }
-+
-+    /** Completion is an exact current topic revision, never inferred from diagnostic scores. */
-+    static String topicStatus(boolean authored, boolean completed, boolean blocked) {
-+        if (completed) return "Lesson completed";
-+        if (blocked) return "Prerequisites incomplete";
-+        return authored ? "Lesson available" : "Lesson not authored";
-+    }
-+}
+@@ -0,0 +1 @@
+@@ -0,0 +2 @@
+@@ -0,0 +3 @@
+@@ -0,0 +4 @@
+@@ -0,0 +5 @@
+@@ -0,0 +6 @@
+@@ -0,0 +7 @@
+@@ -0,0 +8 @@
+@@ -0,0 +9 @@
+@@ -0,0 +10 @@
+@@ -0,0 +11 @@
+@@ -0,0 +12 @@
+@@ -0,0 +13 @@
+@@ -0,0 +14 @@
+@@ -0,0 +15 @@
+@@ -0,0 +16 @@
+@@ -0,0 +17 @@
+@@ -0,0 +18 @@
+@@ -0,0 +19 @@
+@@ -0,0 +20 @@
+@@ -0,0 +21 @@
+@@ -0,0 +22 @@
+@@ -0,0 +23 @@
+@@ -0,0 +24 @@
+@@ -0,0 +25 @@
+@@ -0,0 +26 @@

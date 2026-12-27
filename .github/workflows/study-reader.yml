@@ -43,6 +43,7 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleRelease :app:lintRelease --no-configuration-cache --console=plain
           python3 -B ../tools/study-d08/verify.py > build/study-evidence/d08-unsigned.json
+          python3 -B ../tools/study-d08/reproduce.py apk app/build/outputs/apk/release/app-release-unsigned.apk
           cat build/study-evidence/d08-unsigned.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: success()
@@ -214,6 +215,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r411-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r411-coverage.json || result=1
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r412-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r412-coverage.json || result=1
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r414-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r414-coverage.json || result=1
+          PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r02-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r02-coverage.json || result=1
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r44-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r44-coverage.json || result=1
           PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r442-coverage.py app/build/reports/kover/reportDebug.xml build/closure-jvm/assurance-r442-coverage.json || result=1
           ./gradlew -PstudyDeviceQa=true -PstudyVisualQa=true -PstudyQaRunId=run000000000000 :app:compileDebugAndroidTestKotlin --console=plain --no-configuration-cache 2>&1 | tee build/closure-jvm/r43-visual-instrumentation-compile.log || result=1

@@ -326,7 +326,6 @@ internal object StudyVisualCapture {
                     rejectedCaptures++
                     attemptLog.put(JSONObject().put("kind","rejected-raster").put("elapsed_ms",SystemClock.elapsedRealtime()-started)
                         .put("details",JSONArray(diagnostics.toList())))
-                    android.util.Log.w("StudyVisualCapture","$id attempt=$rejectedCaptures rejected: $diagnostics")
                     if(rejectedCaptures>=5)error("No usable physical screenshot for $id after $rejectedCaptures independent stable windows: $diagnostics; no visual evidence written; attempts=$attemptLog")
                     // One explicit native interaction, only for the notebook scenario. Reobserve
                     // the actual window after the normal repaint; never substitute a rendered View.

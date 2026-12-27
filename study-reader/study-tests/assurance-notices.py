@@ -6,6 +6,8 @@ import re
 import sys
 import time
 import urllib.request
+import urllib.error
+import ssl
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -35,7 +37,33 @@ def download(url):
             time.sleep(2 ** attempt)
 
 
-def collect(pins, provenance, target, fetch=download):
+CACHE = Path(__file__).with_name("r02-pinned-notices.zip")
+CACHE_HASH = "5396b44d9f544ef1df6fd9471979ccc0e49d21376e075d519a379a371d38764e"
+
+def pinned_fallback(url, member, expected):
+    try:
+        return download(url)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (408, 429, 500, 502, 503, 504):
+            raise
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, ssl.SSLError):
+            raise
+    except ssl.SSLError:
+        raise
+    except (TimeoutError, ConnectionError):
+        pass
+    require(hashlib.sha256(CACHE.read_bytes()).hexdigest() == CACHE_HASH, "Notice fallback changed")
+    with zipfile.ZipFile(CACHE) as cached:
+        require(cached.namelist().count(member) == 1 and cached.getinfo(member).file_size <= MAX_FILE,
+                "Missing or duplicate pinned notice")
+        raw = cached.read(member)
+    require(git_blob(raw) == expected, "Wrong fallback blob")
+    print("Pinned notice fallback used", member)
+    return raw
+
+
+def collect(pins, provenance, target, fetch=None):
     actual = provenance['packages']
     require(len(pins) == len(actual) == 8, 'Unexpected outstanding notice inventory')
     actual_by_name = {row['package']: row for row in actual}
@@ -55,7 +83,8 @@ def collect(pins, provenance, target, fetch=download):
                 require(re.fullmatch(r'[A-Za-z0-9_./-]+', path) and not path.startswith('/') and
                         '..' not in PurePosixPath(path).parts and item['kind'] in ('license', 'supporting'), 'Invalid source path')
                 url = f"https://raw.githubusercontent.com/{repo[1]}/{pin['source_commit']}/{path}"
-                data = fetch(url)
+                data = (fetch(url) if fetch is not None else
+                        pinned_fallback(url, f'{key}/{path}', item['blob_sha']))
                 require(0 < len(data) <= MAX_FILE and git_blob(data) == item['blob_sha'], 'Source blob mismatch: ' + key)
                 name = f'{key}/{path}'
                 require(name not in archive.namelist(), 'Duplicate source evidence')

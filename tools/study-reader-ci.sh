@@ -69,10 +69,11 @@ cargo metadata --locked --all-features --format-version 1 > build/study-evidence
 python3 study-tests/verify-maintained-dependencies.py Cargo.lock
 bash scripts/check-licenses.sh
 bash scripts/check-vendor-neutral.sh
-cargo build --locked --release -p reader-core --features jni-bridge --target aarch64-linux-android
+python3 -B "$ROOT/tools/study-d08/reproduce.py" "$PWD/build/r02-native"
 DEST="$PWD/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$DEST"
-cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libreader.so" "$DEST/"
+cp build/r02-native/A/libreader.so "$DEST/"
+cp build/r02-native/native.json build/study-evidence/r02-native.json
 python3 "$ROOT/tools/study-reader-pdfium.py" android "$DEST/libpdfium.so"
 mv "$DEST/pdfium-notices" build/study-evidence/android-pdfium-notices
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r2-pdfium.py build/study-evidence/pdfium-notices/verified-release.tgz build/study-evidence/android-pdfium-notices/verified-release.tgz build/study-evidence/assurance-r2-pdfium.json
@@ -111,5 +112,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r410-coverage.py app/bui
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r411-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r411-coverage.json
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r412-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r412-coverage.json
 PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r414-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r414-coverage.json
+PYTHONDONTWRITEBYTECODE=1 python3 study-tests/assurance-r02-coverage.py app/build/reports/kover/reportDebug.xml build/study-evidence/assurance-r02-coverage.json
 # Complete checked-in app source and build tools for the debug artifact, not a public release.
-git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_D07_ASSURANCE_R2.md docs/STUDY_V2_D07_ASSURANCE_R3.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml
+git -C "$ROOT" archive --format=tar.gz --output="$PWD/build/study-evidence/study-reader-corresponding-source.tar.gz" HEAD study-reader tools/study-reader-ci.sh tools/study-reader-pdfium.py tools/verify-study-reader.py docs/STUDY_V2_D02.md docs/STUDY_V2_D03.md docs/STUDY_V2_D04.md docs/STUDY_V2_D05_A.md docs/STUDY_V2_D05_B.md docs/STUDY_V2_D05_C.md docs/STUDY_V2_D06.md docs/STUDY_V2_D07.md docs/STUDY_V2_D07_R2_FINAL.md docs/STUDY_V2_D07_CLOSURE.md docs/STUDY_V2_D07_FINAL.md docs/STUDY_V2_D07_ASSURANCE.md docs/STUDY_V2_D07_ASSURANCE_R1.md docs/STUDY_V2_D07_ASSURANCE_R2.md docs/STUDY_V2_D07_ASSURANCE_R3.md docs/STUDY_V2_ROADMAP.md tools/StudyRecoveryArchive.java tools/StudyRecoveryArchiveTest.java .github/workflows/study-reader.yml .github/workflows/codeql.yml tools/study-d08 docs/STUDY_V2_R02.md

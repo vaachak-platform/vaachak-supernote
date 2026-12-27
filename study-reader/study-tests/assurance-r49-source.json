@@ -1,8 +1,8 @@
 {
-  "diff_sha256": "542009115782f7f935be890edc88b22abdadccccf9d5d125e1ded76c01458221",
+  "diff_sha256": "ba926319ad117fbd42de73c8b2808aaf13c04f5d6f33b009ace338ef1c5ffea7",
   "source": {
     "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyFiles.java": "74602721a86d55307855a9056b0002f4343eed62ca149d278533a0ad9ee992a0",
-    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "10a9657752d327ec5f12fb8944a5745c575d99b5fded75eec67606cafe17e201",
+    "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyHomeActivity.kt": "43e300f93f994c354a55474046cae6aca1fc0798f681fc16e301357add554367",
     "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyLearningUi.kt": "5f7d3f8620a8af16c0dcd9d1a69358a380a96822c54a1b11e5d92510edbc9280",
     "study-reader/app/src/main/java/dev/jraghavan/inkread/StudyR49Rules.java": "234edaed9ad825ffff45acce2124ccff159da3b8d9dd6632654fd40ac910ea91"
   }

@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.isInvisible
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -164,7 +165,11 @@ class ToolPalette(
      * its rendered and accessible descendants without rebuilding or losing the parked geometry.
      * The click guards also refuse stale actions already retained by an accessibility client. */
     fun setModalBlocked(blocked: Boolean) {
-        container.visibility = if (blocked) View.INVISIBLE else View.VISIBLE
+        container.isEnabled = !blocked
+        container.descendantFocusability = if (blocked) ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        if (blocked) container.clearFocus()
+        container.isInvisible = blocked
         container.importantForAccessibility = if (blocked)
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }

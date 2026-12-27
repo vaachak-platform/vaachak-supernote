@@ -328,7 +328,21 @@ class StudyR4HostUiTest {
             assertEquals(1f,(row.getChildAt(1).layoutParams as android.widget.LinearLayout.LayoutParams).weight,0f)
         }
         click("Library")
-        assertTrue(views(activity.body).any {it.tag=="study-r46-cover"})
+        val slot=views(activity.body).single {it.tag=="study-r46-cover"} as android.widget.FrameLayout
+        assertEquals(1,slot.childCount)
+        val fallback=slot.getChildAt(0) as TextView
+        assertEquals("PDF",fallback.text.toString())
+        val cover=android.graphics.Bitmap.createBitmap(8,8,android.graphics.Bitmap.Config.ARGB_8888)
+        activity.showCachedCover(slot,fallback,cover)
+        assertNull(fallback.parent)
+        assertEquals(1,slot.childCount)
+        val displayed=slot.getChildAt(0) as android.widget.ImageView
+        assertEquals(View.VISIBLE,displayed.visibility)
+        assertSame(cover,(displayed.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        val late=android.graphics.Bitmap.createBitmap(8,8,android.graphics.Bitmap.Config.ARGB_8888)
+        activity.showCachedCover(slot,fallback,late)
+        assertTrue(late.isRecycled)
+        assertSame(displayed,slot.getChildAt(0))
         details("Layout publication")
         absent("Edition: ${original.name}")
         click("Edition details");dialogContains(original.name);positive("Close")

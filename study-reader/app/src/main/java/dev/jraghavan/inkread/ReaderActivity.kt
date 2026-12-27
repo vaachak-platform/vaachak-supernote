@@ -2238,8 +2238,9 @@ open class ReaderActivity : Activity(), SurfaceHolder.Callback {
             // path proven by ToolOptions recovery. This is not navigation or a page turn.
             try {
                 rebuildNativeChromePage()
-            } catch (e: RuntimeException) {
-                Log.e(TAG, "Reader chrome recovery failed", e)
+            } catch (_: RuntimeException) {
+                // Redraw the controls without logging document or native exception details.
+                controlsHost.postInvalidate()
             }
         }
     }
