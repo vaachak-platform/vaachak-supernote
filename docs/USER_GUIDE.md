@@ -1,4 +1,6 @@
-# User guide
+# Vaachak Leisure for Supernote
+
+For PDF reading, handwriting, flashcards and Tutor, open the [Vaachak Study guide](STUDY_USER_GUIDE.md).
 
 The rail on the left goes to **Home**, **Books**, **Comics**, **Catalog** and **Settings**. **Sync** is marked *Next*. It arrives in a later version.
 
