@@ -17,7 +17,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
     private val timer = Handler(Looper.getMainLooper())
     private var selectedDeck: UUID? = null
     private var index = 0
-    private var cards: List<UUID>? = null
+    private var cards: List<TutorRef>? = null
     private var revealed = false
     private var practiceNext = false
     private var preview: TutorPlanPreview? = null
@@ -36,8 +36,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
     fun sync() = Unit
     fun resetFocus() { cards=null;practiceNext=false;revealed=false;preview=null;planSelection=emptyList();history=false;index=0;pause() }
     fun back():Boolean {
-        if(data.activeExam()!=null || activeTutor(data)!=null){ui.message("Submit or explicitly discard the active session first");return true}
-        if(data.pendingPractice().isNotEmpty()){ui.message("Finish or discard the saved practice round first");return true}
+        if(data.activeExam()!=null || activeTutor(data)!=null || data.pendingPractice().isNotEmpty()){saveAndLeave();return true}
         if(cards!=null){ui.confirm("Leave this review?"){resetFocus();ui.redraw()};return true}
         return false
     }
@@ -57,7 +56,103 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         if(data.pendingPractice().isNotEmpty()){practiceScreen();return true}
         return false
     }
-    fun render(page:String){when(page){"Flashcards"->flashcards();"Practice"->questions();"Exams"->exams();"Tutor"->curriculum();"Planner"->planner()}}
+    private fun saveAndLeave() {
+        ui.confirm(if(data.activeExam()!=null) "Leave with saved answers? The exam timer continues. Open Study to resume." else "Leave the saved session? Open Study to resume.") { ui.finish() }
+    }
+    fun render(page:String){when(page){
+        "Flashcards"->flashcards();"Practice"->practiceHub();"Question bank"->questions();"Exams"->exams()
+        "Results"->results();"Tutor"->tutorHub();"Curriculum"->curriculum();"Evidence"->evidence()
+        "Diagnostic history"->diagnosticHistory();"Planner"->planner()
+    }}
+    private fun practiceHub() {
+        ui.paired({
+            ui.panel("Flashcards") { label("${data.due(now).size} due · ${StudyR4Presentation.quantity(data.decks.size, "deck")}",17f);action("Decks and flashcards"){ui.navigate("Flashcards")};action("Review due cards"){beginReview(data.due(now))} }
+            ui.panel("Question bank") { label(StudyR4Presentation.quantity(data.questions.size, "authored question"),17f);action("Question bank"){ui.navigate("Question bank")};action("Quick practice"){selectPractice()} }
+        },{
+            ui.panel("Exams") { label("Timed mock examinations",17f);action("Exam setup and history"){ui.navigate("Exams")} }
+            ui.panel("Results") { label("${StudyR4Presentation.quantity(data.attempts.size, "practice attempt")} · ${StudyR4Presentation.quantity(data.examHeaders().size, "exam")}",17f);action("Results and mistakes"){ui.navigate("Results")} }
+        })
+    }
+    private fun tutorHub() {
+        label("Offline tutor",24f,true);label("Feedback comes from your authored lessons and answers. No AI or network service.",17f)
+        if (ui.excerptDestination == StudyR410Routes.Destination.TUTOR) ui.readerExcerpt?.let { excerpt ->
+            ui.panel("Study the selected passage") {
+                label(excerpt.text,17f);ui.sourceButton(excerpt.source)
+                val linked = data.tutorEntries().filter { (it.content as? TutorTopic)?.source?.edition == excerpt.source.edition }
+                if (linked.isEmpty()) label("No authored topic is linked to this edition. Open curriculum to author one.",17f)
+                else window(linked) { row -> action("Study: ${(row.content as TutorTopic).title}") { ui.shell("Linked topic",true); topic(row) } }
+                action("Discard reader excerpt") { ui.discardReaderExcerpt();ui.redraw() }
+            }
+        }
+        ui.paired({
+            ui.panel("Curriculum") { label("Subjects, topics, objectives and prerequisites",17f);action("Open curriculum"){ui.navigate("Curriculum")} }
+            ui.panel("Lessons and diagnostics") {
+                action("Choose a topic"){ui.navigate("Curriculum")}
+                action("Guided lesson"){ui.navigate("Curriculum")}
+                action("Problem solving"){selectPractice()}
+                action("Revision"){ui.navigate("Flashcards")}
+                action("Diagnostic history"){ui.navigate("Diagnostic history")}
+            }
+        },{
+            ui.panel("Learning evidence") { action("Coverage, recall and understanding"){ui.navigate("Evidence")} }
+            val topics = data.tutorEntries().filter { it.content is TutorTopic }
+                .sortedWith(compareBy<LearningEntry> { (it.content as TutorTopic).sequence }.thenBy { it.id })
+            if (topics.isNotEmpty()) {
+                ui.panel("Learning path") {
+                    label(StudyR4Presentation.quantity(topics.size, "authored topic"),17f)
+                    val records = data.tutorEntries()
+                    topics.take(3).forEach { row ->
+                        val value = row.content as TutorTopic
+                        val lesson = records.firstOrNull { (it.content as? TutorLesson)?.topic?.matches(row) == true }
+                        val completed = records.any {
+                            val run = it.content as? TutorLessonRun
+                            lesson != null && run != null && run.state == TutorRunState.COMPLETED && run.frozen.topic.matches(row) && run.lesson.matches(lesson)
+                        }
+                        val blocked = TutorLedger(data.entries).blockers(row.ref()).isNotEmpty()
+                        label("${value.title} · ${StudyR412Presentation.topicStatus(lesson != null, completed, blocked)}",17f)
+                        action("Open topic: ${value.title}") { ui.shell("Learning topic",true); topic(row); action("Back to Tutor") { ui.navigate("Tutor") } }
+                    }
+                    action("Browse learning path") { ui.navigate("Curriculum") }
+                }
+                ui.panel("Study materials") {
+                    label("${StudyR4Presentation.quantity(data.cards.size, "flashcard")} · ${StudyR4Presentation.quantity(data.questions.size, "authored question")}",17f)
+                    action("Open source-linked topics") { ui.navigate("Curriculum") }
+                }
+            }
+            ui.panel("Planning and preferences") {
+                action("Daily learning plan"){ui.navigate("Planner")}
+                action("Learning preferences"){preferences()}
+                val saved=data.tutorEntries().singleOrNull{(it.content as? TutorPreferences)?.subject==null && it.content is TutorPreferences}
+                if(saved!=null)action("Reset learning preferences"){
+                    ui.confirm("Restore default learning preferences? Saved lessons, plans and diagnostic history are kept.") {
+                        tutor{remove(saved.ref())}
+                    }
+                }
+            }
+        })
+    }
+    private fun results() {
+        action("Exam results"){ui.navigate("Exams")}
+        label("Practice history",24f,true)
+        val attempts=data.attempts.values.toList().sortedByDescending{(it.first().content as PracticeItem).at}
+        if(attempts.isEmpty())label("No completed practice rounds yet.")
+        window(attempts){rows->practiceResult(rows.map{it.content as PracticeItem})}
+    }
+    private fun answers(options:List<String>, selected:Set<Int>) = selected.sorted().joinToString("; "){options[it]}.ifEmpty{"Unanswered"}
+    private fun practiceResult(items:List<PracticeItem>) {
+        label("${items.count{it.correct}} / ${items.size} correct",24f,true)
+        action("Review answers"){
+            ui.shell("Practice result",true)
+            items.forEach{item->
+                label(item.question.prompt,24f,true);label(if(item.correct)"Correct" else "Incorrect")
+                label("Your answer: ${answers(item.question.options,item.selected)}")
+                label("Correct answer: ${answers(item.question.options,item.question.correct)}")
+                label(item.question.explain);ui.sourceButton(item.question.source)
+            }
+            action("Retry missed questions"){beginPractice(items.filterNot{it.correct}.map{it.questionEntry},false)}
+            action("Back to results"){ui.navigate("Results")}
+        }
+    }
     private fun deckName(row:LearningEntry)=(row.content as LearningDeck).name
     private fun flashcards(){
         label("Due now: ${data.due(now).size}",24f,true)
@@ -68,7 +163,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         val deck=decks.firstOrNull{it.id==selectedDeck}?:decks.first();selectedDeck=deck.id
         action("Deck: ${deckName(deck)}"){ui.choose("Deck",decks.map(::deckName)){selectedDeck=decks[it].id;index=0;ui.redraw()}}
         action("Review due in this deck"){beginReview(data.due(now,deck.id))}
-        ui.readerExcerpt?.let { excerpt ->
+        ui.readerExcerpt?.takeIf { ui.excerptDestination == StudyR410Routes.Destination.FLASHCARD }?.let { excerpt ->
             label("Reader excerpt ready. Choose a deck, then write a question.",17f)
             action("Create flashcard from reader excerpt") {
                 ui.fields("Flashcard from reader", listOf("Front (question)" to "", "Back (excerpt)" to excerpt.text)) { values ->
@@ -85,7 +180,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         action("Rename deck"){ui.fields("Rename deck",listOf("Name" to deckName(deck))){v->learning{deck(v[0],deck)}}}
         action("Delete empty deck"){ui.confirm("Delete this deck if empty?"){learning{delete(deck.id,deck.revision)}}}
         val rows=data.cards.filter{(it.content as LearningCard).deck==deck.id}
-        label("${rows.size} cards",17f)
+        label(StudyR4Presentation.quantity(rows.size, "card"),17f)
         window(rows){row->
             val card=row.content as LearningCard
             label(card.draft.front,24f,true)
@@ -101,28 +196,45 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             if(old!=null)save(old.draft.source) else ui.selectSource(save)
         }
     }
-    private fun beginReview(rows:List<LearningEntry>){if(rows.isEmpty()){ui.message("No due cards");return};cards=rows.map{it.id};revealed=false;ui.redraw()}
+    private fun beginReview(rows:List<LearningEntry>){if(rows.isEmpty()){ui.message("No due cards");return};cards=rows.map{it.ref()};revealed=false;ui.redraw()}
     private fun reviewScreen(){
         ui.shell("Flashcard review",true)
-        val ids=cards.orEmpty();val row=ids.asSequence().mapNotNull{id->data.cards.firstOrNull{it.id==id}}.firstOrNull{(it.content as LearningCard).schedule.dueAt<=now}
-        if(row==null){label("Review complete",28f,true);action("Done"){resetFocus();ui.redraw()};return}
+        val refs=cards.orEmpty()
+        if(refs.isEmpty()){label("Review complete",28f,true);action("Done"){resetFocus();ui.redraw()};return}
+        val row=data.cards.firstOrNull { refs.first().matches(it) }
+        if(row==null || (row.content as LearningCard).schedule.dueAt>now) {
+            label("A queued card changed or is no longer due. Finish this review and start a fresh one.",24f,true)
+            action("Finish review"){resetFocus();ui.redraw()}
+            return
+        }
         val c=row.content as LearningCard
-        label(c.draft.front,28f,true)
-        if(!revealed)action("Reveal answer"){revealed=true;ui.redraw()} else {
-            label(c.draft.back,24f)
-            CardRating.entries.forEach{rating->action(rating.name.lowercase().replaceFirstChar{it.uppercase()}){
-                ui.work({store.learning{rate(row.id,row.revision,rating,now)}}){cards=ids.filterNot{it==row.id};revealed=false;ui.refresh()}
-            }}
+        ui.panel("Question") {
+            label(c.draft.front,28f,true)
+            if(!revealed) ui.action("Reveal answer",primary=true){revealed=true;ui.redraw()}
+        }
+        if(revealed) {
+            ui.panel("Answer") { label(c.draft.back,24f) }
+            val reviewedAt=now
+            ui.panel("Rate your recall") {
+                if(reviewedAt>=c.schedule.dueAt) CardRating.entries.forEach{rating->
+                    val next=LearningScheduler.next(c.schedule,rating,reviewedAt)
+                    val interval=StudyR4Presentation.interval(next.days,next.dueAt-reviewedAt)
+                    action("${rating.name.lowercase().replaceFirstChar{it.uppercase()}} · $interval"){
+                        ui.work({store.learning{rate(row.id,row.revision,rating,now)}}){cards=refs.drop(1);revealed=false;ui.refresh()}
+                    }
+                } else label("This card is no longer due. Finish review and reopen it.")
+                ui.sourceButton(c.draft.source)
+            }
         }
         action("Finish review"){resetFocus();ui.redraw()}
     }
     private fun questions(){
-        label("${data.questions.size} authored questions",24f,true)
+        label(StudyR4Presentation.quantity(data.questions.size, "authored question"),24f,true)
         action("New question"){editQuestion(null)};action("Import questions (JSON)"){ui.importQuestions()}
         action("Practice questions"){selectPractice()}
         action(if(history)"Hide attempt history" else "Practice history"){history=!history;index=0;ui.redraw()}
         if(history){window(data.attempts.values.toList().sortedByDescending{(it.first().content as PracticeItem).at}){rows->
-            val items=rows.map{it.content as PracticeItem};label("${items.count{it.correct}} / ${items.size} correct",24f,true);items.forEach{item->label(item.question.prompt,20f,true);label(if(item.correct)"Correct" else "Incorrect");label(item.question.explain)}
+            practiceResult(rows.map{it.content as PracticeItem})
         };return}
         window(data.questions){row->val q=row.content as QuestionDraft;label(q.prompt,24f,true);label(q.topic,17f);action("Edit question"){editQuestion(row)};action("Delete question"){ui.confirm("Delete this question? Frozen historical attempts remain."){learning{delete(row.id,row.revision)}}};ui.sourceButton(q.source)}
     }
@@ -140,13 +252,20 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
                     val save:(org.vaachak.study.core.ReaderSourceAnchor?)->Unit={source->learning{question(QuestionDraft(v[0],type,v[1],QuestionChoices(options,correct),v.last(),source),row)}}
                     if(old==null)ui.selectSource(save)else save(old.source)
                 }
-                if(type==QuestionType.MULTIPLE)ui.chooseMany("Correct answers",options,emptySet(),chosen) else ui.choose("Correct answer",options){chosen(setOf(it))}
+                if(type==QuestionType.MULTIPLE)ui.chooseMany("Correct answers",options,StudyR49Rules.retainedChoices(old?.options.orEmpty(),old?.correct.orEmpty(),options),chosen) else ui.choose("Correct answer",options){chosen(setOf(it))}
             }
         }
     }
     private fun selectPractice(){
         val topics=data.questions.map{(it.content as QuestionDraft).topic}.distinct().sorted()
-        ui.choose("Practice topic",listOf("All topics")+topics){i->beginPractice(data.questions.filter{i==0||(it.content as QuestionDraft).topic==topics[i-1]}.take(20))}
+        ui.choose("Practice topic",listOf("All topics")+topics){i->
+            val rows=data.questions.filter{i==0||(it.content as QuestionDraft).topic==topics[i-1]}
+            if(rows.isEmpty()){ui.message("No available questions");return@choose}
+            ui.fields("Practice setup",listOf("Questions (1–${rows.size.coerceAtMost(LearningLimits.MAX_BATCH)})" to rows.size.coerceAtMost(20).toString())){values->
+                val count=runCatching{StudyR4Presentation.selectedCount(values[0],rows.size,LearningLimits.MAX_BATCH)}.getOrNull()
+                if(count==null)ui.message("Enter an available question count")else beginPractice(rows.take(count))
+            }
+        }
     }
     private fun beginPractice(rows:List<LearningEntry>, independent:Boolean = true) {
         if(rows.isEmpty()){ui.message("No questions available");return}
@@ -167,6 +286,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             if(cursor<0)action("Save practice result"){ui.work({store.practice{finish(p.attempt,now)}}){practiceNext=false;history=true;ui.refresh()}}
             else action("Next question"){practiceNext=true;ui.redraw()}
         }
+        action("Save & leave"){saveAndLeave()}
         action("Discard unfinished round"){ui.confirm("Discard this saved practice round?"){ui.work({store.practice{discard(p.attempt)}}){practiceNext=false;ui.refresh()}}}
     }
     private fun exams(){
@@ -176,17 +296,33 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             val topics=data.questions.map{(it.content as QuestionDraft).topic}.distinct().sorted()
             ui.choose("Exam topic",listOf("All topics")+topics){i->
                 val topic=topics.getOrNull(i-1);val count=data.questions.count{topic==null||(it.content as QuestionDraft).topic==topic}
-                ui.fields("Exam setup",listOf("Questions (1–${count.coerceAtMost(100)})" to count.coerceAtMost(10).toString(),"Minutes (1–180)" to "20","Wrong penalty (quarters: 0–4)" to "0")){v->
-                    val rules=runCatching{ExamRules(v[0].toInt(),v[1].toInt(),v[2].toInt())}.getOrNull()
-                    if(rules==null||rules.count>count){ui.message("Invalid exam settings");return@fields}
-                    ui.confirm("Start ${rules.count} questions for ${rules.minutes} minutes?"){change{store.exam{start(topic,rules,moment())}}}
+                ui.fields("Exam setup",listOf("Questions (1–${count.coerceAtMost(100)})" to count.coerceAtMost(10).toString(),"Minutes (1–180)" to "20")){v->
+                    val size=runCatching{StudyR4Presentation.selectedCount(v[0],count,LearningLimits.MAX_BATCH)}.getOrNull()
+                    val minutes=v[1].toIntOrNull()
+                    if(size==null || minutes==null || minutes !in 1..ExamRules.MAX_MINUTES){ui.message("Invalid exam settings");return@fields}
+                    ui.choose("Penalty for incorrect answers",listOf("0 points","0.25 points","0.5 points","1 point")){penalty->
+                        val rules=ExamRules(size,minutes,ExamRules.PENALTIES[penalty])
+                        ui.confirm("Start ${StudyR4Presentation.quantity(rules.count, "question")} for ${StudyR4Presentation.quantity(rules.minutes, "minute")}? Correct +1, incorrect −${rules.penalty/4.0}, unanswered 0. The timer continues if you leave."){change{store.exam{start(topic,rules,moment())}}}
+                    }
                 }
             }
         }
         window(data.examHeaders().sortedByDescending{(it.content as ExamHeader).timing.start.wall}){row->
             val header=row.content as ExamHeader;val items=data.examItems(row.id).map{it.content as ExamItem};val score=ExamScore.calculate(items,header.rules)
             label("${score.correct}/${score.total} correct · ${score.quarters/4.0} points",24f,true);label(header.end.name.lowercase(),17f)
-            action("Review answers"){ui.shell("Exam result",true);items.forEach{item->label(item.question.prompt,24f,true);label("Answer: ${item.question.correct.sorted().joinToString("; "){item.question.options[it]}}");label(item.question.explain)};action("Back to exams"){ui.redraw()}}
+            label("${score.correct} correct · ${score.incorrect} incorrect · ${score.unanswered} unanswered",17f)
+            action("Review answers"){
+                ui.shell("Exam result",true)
+                label("${score.correct}/${score.total} correct · ${score.quarters/4.0} points",28f,true)
+                items.groupBy{it.question.topic}.forEach{(topic,group)->label("$topic · ${group.count{it.pointsCorrect}}/${group.size} correct",17f)}
+                items.forEach{item->
+                    label(item.question.prompt,24f,true)
+                    label("Your answer: ${answers(item.question.options,item.selected)}")
+                    label("Correct answer: ${answers(item.question.options,item.question.correct)}")
+                    label(item.question.explain);ui.sourceButton(item.question.source)
+                }
+                action("Back to exams"){ui.redraw()}
+            }
             action("Retry missed questions"){beginPractice(items.filterNot{it.pointsCorrect}.map{it.questionEntry},false)}
         }
     }
@@ -194,14 +330,27 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         ui.shell("Exam ${view.position+1} / ${view.questions.size}",true)
         val clock=moment();val remaining=minOf(view.wallDeadline-clock.wall,view.elapsedDeadline-clock.elapsed).coerceAtLeast(0)
         label("Time remaining: ${(remaining+59999)/60000} min · ${view.questions.count{it.selected.isNotEmpty()}} answered",17f)
-        val q=view.questions[view.position];label(q.prompt,28f,true)
+        val q=view.questions[view.position]
         fun apply(action:ExamAction){change{store.exam{apply(view.id,view.revision,action,moment())}}}
-        q.options.forEachIndexed{i,s->ui.action(s,i in q.selected){apply(ExamAction.Select(select(q.selected,i,q.type)))}}
-        action("Clear answer"){apply(ExamAction.Select(emptySet()))};action(if(q.flagged)"Remove flag" else "Flag question"){apply(ExamAction.Flag)}
-        if(view.position>0)action("Previous question"){apply(ExamAction.Navigate(view.position-1))}
-        if(view.position+1<view.questions.size)action("Next question"){apply(ExamAction.Navigate(view.position+1))}
-        action("Jump to question"){ui.choose("Question",view.questions.mapIndexed{i,x->"${i+1} · ${if(x.flagged)"Flagged" else if(x.selected.isEmpty())"Unanswered" else "Answered"}"}){apply(ExamAction.Navigate(it))}}
-        action("Submit exam"){ui.confirm("Submit this exam? Answers can no longer change."){apply(ExamAction.Submit)}}
+        ui.paired({
+            ui.panel(q.prompt,28f) {
+                q.options.forEachIndexed{i,s->ui.action(s,i in q.selected){apply(ExamAction.Select(select(q.selected,i,q.type)))}}
+                action("Clear answer"){apply(ExamAction.Select(emptySet()))};action(if(q.flagged)"Remove flag" else "Flag question"){apply(ExamAction.Flag)}
+                if(view.position>0)action("Previous question"){apply(ExamAction.Navigate(view.position-1))}
+                if(view.position+1<view.questions.size)action("Next question"){apply(ExamAction.Navigate(view.position+1))}
+            }
+        },{
+            val first=view.position/5*5
+            ui.panel("Question navigator"){
+                (first until minOf(first+5,view.questions.size)).forEach{i->
+                    val item=view.questions[i]
+                    ui.action("${i+1} · ${StudyR4Presentation.examStatus(item.selected.isNotEmpty(),item.flagged)}",i==view.position){apply(ExamAction.Navigate(i))}
+                }
+                action("Jump to question"){ui.choose("Question",view.questions.mapIndexed{i,x->"${i+1} · ${StudyR4Presentation.examStatus(x.selected.isNotEmpty(),x.flagged)}"}){apply(ExamAction.Navigate(it))}}
+            }
+            action("Save & leave"){saveAndLeave()}
+            ui.action("Submit exam",primary=true){ui.confirm("Submit ${view.questions.count{it.selected.isNotEmpty()}} answered and ${view.questions.count{it.selected.isEmpty()}} unanswered questions? Answers can no longer change."){apply(ExamAction.Submit)}}
+        })
         // No per-second redraw on E Ink; a single deadline event refreshes the persisted clock.
         if (ui.foreground) timer.postDelayed({apply(ExamAction.Refresh)},remaining.coerceAtLeast(1))
     }
@@ -217,10 +366,23 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             action("Add topic"){createTopic(s)}
             topics.filter{(it.content as TutorTopic).subject==s.id}.sortedBy{(it.content as TutorTopic).sequence}.forEach{row->topic(row)}
         }
-        val evidence=TutorLedger(data.entries).evidence(now)
-        if(evidence.isNotEmpty()){label("Learning evidence",24f,true);evidence.forEach{e->val t=topics.firstOrNull{it.id==e.topic.id}?.content as? TutorTopic;label(t?.title?:"Topic",20f,true);label("Objectives ${e.acknowledged}/${e.objectives} · Understanding ${e.understanding.percentage?.let{"$it%"}?:"Not assessed"} · ${e.understanding.total} responses",17f)}}
     }
-    private fun preferences(){
+    private fun evidence() {
+        val rows=TutorLedger(data.entries).evidence(now)
+        val topics=data.tutorEntries().filter{it.content is TutorTopic}
+        if(rows.isEmpty())label("No topic evidence yet. Add a curriculum and complete authored activities.")
+        window(rows){e->
+            val title=(topics.firstOrNull{it.id==e.topic.id}?.content as? TutorTopic)?.title?:"Topic"
+            ui.panel(title){
+                label("Objective coverage: ${e.acknowledged}/${e.objectives}")
+                label("Recall: ${e.recall.count{it.rating!=null}} rated · ${e.recall.count{it.due}} due · ${e.recall.size} mapped")
+                label("Understanding: ${e.understanding.percentage?.let{"$it%"}?:"Not assessed"}")
+                label("${e.understanding.correct}/${StudyR4Presentation.quantity(e.understanding.total, "response")} · ${e.understanding.assessment.name.lowercase().replace('_',' ')}",17f)
+                label("${StudyR4Presentation.quantity(e.staleMappings, "stale mapping")} · ${e.understanding.excluded} excluded · ${StudyR4Presentation.quantity(e.understanding.duplicates, "duplicate response")}",17f)
+            }
+        }
+    }
+    internal fun preferences(){
         val previous=data.tutorEntries().singleOrNull{(it.content as? TutorPreferences)?.subject==null && it.content is TutorPreferences}
         val old=previous?.content as? TutorPreferences
         ui.fields("Learning preferences",listOf("Goal" to (old?.goal?:"Learn consistently"),"Language" to (old?.language?:"English"),"Minutes per day" to (old?.minutes?:30).toString(),"Goal date (YYYY-MM-DD, optional)" to (old?.goalDate?.toString()?:""))){v->
@@ -229,7 +391,9 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
             ui.choose("Pace",listOf("Gentle","Standard","Intensive")){pace->
                 ui.choose("Depth",listOf("Overview","Standard","Detailed")){depth->
                     ui.choose("Level",listOf("Unset","Beginner","Intermediate","Advanced")){level->
-                        tutor{preferences(TutorPreferences(null,v[0],v[1],TutorStudySettings(TutorLevel.entries[level],TutorPace.entries[pace],TutorDepth.entries[depth],minutes,TutorHints.ON_REQUEST),date.getOrNull()),previous?.ref())}
+                        ui.choose("Hints",listOf("On request","Guided")){hints->
+                            tutor{preferences(TutorPreferences(null,v[0],v[1],TutorStudySettings(TutorLevel.entries[level],TutorPace.entries[pace],TutorDepth.entries[depth],minutes,TutorHints.entries[hints]),date.getOrNull()),previous?.ref())}
+                        }
                     }
                 }
             }
@@ -265,7 +429,9 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         if(lesson!=null && (lesson.content as TutorLesson).topic.matches(row))action("Start lesson"){
             if(blockers.isEmpty())change{store.tutor{startLesson(lesson.ref(),false)}}else ui.confirm("Prerequisites incomplete. Explicitly override for this lesson?"){change{store.tutor{startLesson(lesson.ref(),true)}}}
         }
-        if(topic.questions.isNotEmpty()&&blockers.isEmpty())action("Start diagnostic"){change{store.tutor{startDiagnostic(row.ref())}}}
+        if(topic.questions.isNotEmpty()&&blockers.isEmpty())action("Start diagnostic"){
+            ui.confirm("Start diagnostic with up to ${StudyR4Presentation.quantity(topic.questions.size, "mapped authored question")}? Answers are saved; submit to record evidence."){change{store.tutor{startDiagnostic(row.ref())}}}
+        }
         val available=data.cards; val mapping=data.tutorEntries().mapNotNull{it.content as? TutorCardMapping}.firstOrNull{it.topic.matches(row)}
         action("Map recall cards"){ui.chooseMany("Recall cards",available.map{(it.content as LearningCard).draft.front},available.indices.filter{available[it].id in mapping?.cards.orEmpty()}.toSet()){ids->tutor{mapCards(row.ref(),ids.sorted().map{available[it].id})}}}
     }
@@ -293,6 +459,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         if(!view.done)action("Acknowledge objective"){act(TutorLessonAction.Acknowledge)}else label("Acknowledged",17f)
         if(view.cursor>0)action("Previous block"){act(TutorLessonAction.Navigate(view.cursor-1))};if(view.cursor+1<view.count)action("Next block"){act(TutorLessonAction.Navigate(view.cursor+1))}
         if(view.readyToFinish)action("Complete lesson"){act(TutorLessonAction.Finish)}
+        action("Save & leave"){saveAndLeave()}
         action("Discard lesson progress"){ui.confirm("Discard this active lesson?"){tutor{discardLesson(view.ref)}}}
     }
     private fun diagnosticHistory() {
@@ -324,6 +491,7 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         if(view.cursor>0)action("Previous question"){answer(q.selected,view.cursor-1)}
         if(view.cursor+1<view.prompts.size)action("Next question"){answer(q.selected,view.cursor+1)}
         action("Submit diagnostic"){ui.confirm("Submit diagnostic answers?"){ui.work({store.tutor{submitDiagnostic(view.ref,now)}}){result->ui.message("Diagnostic: ${result.score?.correct}/${result.score?.total} correct");ui.refresh()}}}
+        action("Save & leave"){saveAndLeave()}
         action("Discard diagnostic"){ui.confirm("Discard this active diagnostic?"){tutor{discardDiagnostic(view.ref)}}}
     }
     private fun planner(){
@@ -334,8 +502,13 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         preview?.let { p ->
             val selection = planSelection
             label("Preview · ${selection.sumOf { it.minutes }} of ${p.budget} minutes",24f,true)
-            selection.forEach { label(taskLabel(it)) }
-            label("${p.blocked} blocked · ${p.withoutMaterial} without material",17f)
+            selection.forEachIndexed { i,task ->
+                label("${i+1}. ${taskLabel(task)}")
+                if(i>0)action("Move task ${i+1} up"){
+                    val reordered=planSelection.toMutableList();java.util.Collections.swap(reordered,i,i-1);planSelection=reordered.toList();ui.redraw()
+                }
+            }
+            label("${p.blocked} blocked · ${p.withoutMaterial} without material · ${p.retained} retained · ${p.omittedOutstanding} omitted",17f)
             action("Choose plan tasks") {
                 ui.chooseMany("Select tasks within the budget",p.choices.map(::taskLabel),p.choices.indices.filter { i -> selection.any { it.key()==p.choices[i].key() } }.toSet()) { indices ->
                     val proposed=indices.sorted().map { p.choices[it] }
@@ -352,15 +525,21 @@ internal class StudyLearningUi(private val ui: StudyHomeActivity) {
         label("Accepted ${view.date.date} · ${view.tasks.count{it.status==TutorTaskStatus.COMPLETED}}/${view.tasks.size} completed",24f,true)
         view.tasks.forEach{row->label(taskLabel(row.task),20f,true);label(row.status.name.lowercase(),17f);if(row.status==TutorTaskStatus.PENDING){action("Start task"){launch(view,row)};action("Defer until tomorrow"){tutor{disposition(view.ref,row.index,TutorTaskStatus.DEFERRED,today.date.plusDays(1),now)}};action("Skip task"){ui.confirm("Skip this task?"){tutor{disposition(view.ref,row.index,TutorTaskStatus.SKIPPED,null,now)}}};if(row.task.kind==TutorTaskKind.READING)action("Confirm reading completed"){tutor{disposition(view.ref,row.index,TutorTaskStatus.COMPLETED,null,now)}}}}
         action("Save completed task progress"){tutor{savePlanProgress(now)}}
-        label("${plans.size} accepted plan revisions",17f)
+        label(StudyR4Presentation.quantity(plans.size, "accepted plan revision"),17f)
         if(plans.size>1)action("Plan history"){ui.choose("Accepted plans",plans.map{(it.content as TutorAcceptedPlan).let{p->"${p.date.date} · revision ${p.ordinal}"}}){i->
             val saved=TutorPlannerEngine(data,now,ui.unavailable(data)).view(plans[i]);ui.shell("Accepted plan history",true)
             label("${saved.date.date} · ${saved.budget} minutes",24f,true);saved.tasks.forEach{label(taskLabel(it.task));label(it.status.name.lowercase(),17f)};action("Back to planner"){ui.redraw()}
         }}
     }
+    internal fun todayTasks(view: TutorPlanView) {
+        view.tasks.take(3).forEach { row ->
+            label("${taskLabel(row.task)} · ${row.status.name.lowercase()}",17f)
+            if (row.status == TutorTaskStatus.PENDING) action("Start ${row.index + 1}: ${row.task.kind.name.lowercase()}") { launch(view,row) }
+        }
+    }
     private fun taskLabel(t:TutorPlanTask):String {
         val title=t.topic?.let{r->data.entries.firstOrNull{it.id==r.id}?.content as? TutorTopic}?.title
-        return "${t.kind.name.lowercase().replaceFirstChar{it.uppercase()}}${title?.let{" · $it"}?:""} · ${t.targets.size} item(s) · ${t.minutes} min"
+        return "${t.kind.name.lowercase().replaceFirstChar{it.uppercase()}}${title?.let{" · $it"}?:""} · ${StudyR4Presentation.quantity(t.targets.size, "item")} · ${t.minutes} min"
     }
     private fun launch(view:TutorPlanView,row:TutorPlanTaskView){
         ui.work({store.tutor{planTask(view.ref,row.index,now,ui.unavailable(snapshot))}}){task->

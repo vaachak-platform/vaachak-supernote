@@ -1,0 +1,691 @@
+{
+  "schema": 1,
+  "contract_id": "SN-V2-D07-ASSURANCE-R4.12",
+  "design_precedence": "Original approved Study V1/S04/S05 at 25c3b36ed014c682a748b239184a18221e38dc24, overridden only by owner-approved SN-S02-UX V1 adaptations. Full archived SN-S02 artifact not recovered; original R4 approval and explicit precedence retained.",
+  "original_reference_inventory_sha256": "5824d26c1b011feb01c57b80ebee0b133bd42a1fab1a7ac2d1956e05dbf13a59",
+  "frames": [
+    "cards-import-preview",
+    "collection-membership",
+    "collections-managed",
+    "diagnostic-history",
+    "diagnostic-setup",
+    "document-details",
+    "document-edited",
+    "empty-extra-large-library",
+    "empty-extra-large-notes",
+    "empty-extra-large-practice",
+    "empty-extra-large-settings",
+    "empty-extra-large-today",
+    "empty-extra-large-tutor",
+    "empty-large-library",
+    "empty-large-notes",
+    "empty-large-practice",
+    "empty-large-settings",
+    "empty-large-today",
+    "empty-large-tutor",
+    "empty-standard-library",
+    "empty-standard-notes",
+    "empty-standard-practice",
+    "empty-standard-settings",
+    "empty-standard-today",
+    "empty-standard-tutor",
+    "epub-ink-inventory",
+    "epub-reader",
+    "epub-reader-controls",
+    "epub-selection-menu",
+    "exam-flagged",
+    "exam-results",
+    "exam-rules",
+    "exam-submit-confirm",
+    "flashcard-before-reveal",
+    "flashcard-revealed",
+    "flashcards-deck",
+    "library-alternate-view",
+    "library-catalog-grid",
+    "library-epub-filter",
+    "library-page-two",
+    "note-linked-detail",
+    "note-renamed",
+    "note-source-unavailable",
+    "notebook-native-tools",
+    "pdf-multipage-overlay",
+    "pdf-next-page-overlay",
+    "pdf-reader-controls",
+    "pdf-selection-menu",
+    "planner-preview",
+    "practice-checked-answer",
+    "practice-result-review",
+    "questions-import-preview",
+    "reader-controls",
+    "settings-about",
+    "settings-privacy",
+    "settings-recovery",
+    "today-goal-plan",
+    "today-populated",
+    "tutor-evidence",
+    "tutor-lesson",
+    "tutor-preferences",
+    "preflight-today",
+    "preflight-library",
+    "note-from-selection",
+    "tutor-from-selection",
+    "text-note-editor",
+    "text-note-register",
+    "highlight-register",
+    "epub-text-note-register",
+    "tutor-populated",
+    "settings-library-storage",
+    "settings-reading",
+    "settings-tutor-practice",
+    "register-type-notes",
+    "register-type-highlights",
+    "register-no-match",
+    "exam-setup-fields",
+    "exam-answer-review",
+    "tutor-topic-detail",
+    "diagnostic-active"
+  ],
+  "geometry": {
+    "min_navigation_width_dp": 56,
+    "min_navigation_height_dp": 60,
+    "min_notebook_writable_fraction": 0.7
+  },
+  "groups": [
+    {
+      "id": "R4-UX-01",
+      "requirement": "D01/D03, UX-S01-NAV — Primary shell",
+      "approved_requirement": "Today/Home, Library, Notes, Tutor, Practice; Settings separately reached; persistent rail on wide, focused activities hide it. Branded header, clear active selection and profile/action context",
+      "frames": [
+        "empty-extra-large-library",
+        "empty-extra-large-notes",
+        "empty-extra-large-practice",
+        "empty-extra-large-settings",
+        "empty-extra-large-today",
+        "empty-extra-large-tutor",
+        "empty-large-library",
+        "empty-large-notes",
+        "empty-large-practice",
+        "empty-large-settings",
+        "empty-large-today",
+        "empty-large-tutor",
+        "empty-standard-library",
+        "empty-standard-notes",
+        "empty-standard-practice",
+        "empty-standard-settings",
+        "empty-standard-today",
+        "empty-standard-tutor",
+        "preflight-today",
+        "preflight-library"
+      ],
+      "status": "OPEN",
+      "outstanding": "Rail, visible geometry and selected state; one local workspace and collections approved, no profile switch required; header and golden review remain open"
+    },
+    {
+      "id": "R4-UX-02",
+      "requirement": "D02, UX-S01-THEME — Typography and e-ink",
+      "approved_requirement": "Black/white high contrast, no animation, Standard/Large/Extra Large, consistent title/section/body metadata, 56dp touch targets, 60dp principal controls",
+      "frames": [
+        "empty-extra-large-library",
+        "empty-extra-large-notes",
+        "empty-extra-large-practice",
+        "empty-extra-large-settings",
+        "empty-extra-large-today",
+        "empty-extra-large-tutor",
+        "empty-large-library",
+        "empty-large-notes",
+        "empty-large-practice",
+        "empty-large-settings",
+        "empty-large-today",
+        "empty-large-tutor",
+        "empty-standard-library",
+        "empty-standard-notes",
+        "empty-standard-practice",
+        "empty-standard-settings",
+        "empty-standard-today",
+        "empty-standard-tutor"
+      ],
+      "status": "OPEN",
+      "outstanding": "All three shell presets: typography, actual measured navigation dimensions and monochrome text; reader sizes/refresh and full clipping across subroutes remain open"
+    },
+    {
+      "id": "R4-UX-03",
+      "requirement": "D04, UX-S01-TODAY — Today/Home",
+      "approved_requirement": "Resume book, saved personal goal, due cards, daily plan, recent notes/workspaces, real counts and meaningful empty state",
+      "frames": [
+        "empty-extra-large-today",
+        "empty-large-today",
+        "empty-standard-today",
+        "today-goal-plan",
+        "today-populated"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual populated and empty Today, persisted goal and plan; single local workspace accepted; locked state and golden review remain open"
+    },
+    {
+      "id": "R4-UX-04",
+      "requirement": "D05, UX-S02-LIBRARY — Library",
+      "approved_requirement": "Cover-oriented grid/list, title/author search, filter, sort, metadata/progress, import and manage actions",
+      "frames": [
+        "empty-extra-large-library",
+        "empty-large-library",
+        "empty-standard-library",
+        "library-alternate-view",
+        "library-catalog-grid",
+        "library-epub-filter",
+        "library-page-two"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual catalog and filters; cover provenance and visual baseline review, additional error paths"
+    },
+    {
+      "id": "R4-UX-05",
+      "requirement": "UX-S02-WORKSPACE — Workspace filter and organization",
+      "approved_requirement": "User-authored workspace and explicit document membership/return to all",
+      "frames": [
+        "collection-membership",
+        "collections-managed"
+      ],
+      "status": "OPEN",
+      "outstanding": "Single local workspace and collections explicitly approved; collection deletion without content deletion implemented; fresh execution, backup and visual review remain open"
+    },
+    {
+      "id": "R4-UX-06",
+      "requirement": "UX-S02-DETAIL — Document details",
+      "approved_requirement": "Dedicated metadata/progress/source links, linked notes/cards, read/resume, missing source/relink",
+      "frames": [
+        "document-details",
+        "document-edited",
+        "note-source-unavailable"
+      ],
+      "status": "OPEN",
+      "outstanding": "Metadata edits and source links retained; exact missing-copy relink and file details implemented, fresh execution and golden review remain open"
+    },
+    {
+      "id": "R4-UX-07",
+      "requirement": "D06, UX-S02-READER — PDF",
+      "approved_requirement": "Full content, toolbar, page X/Y, prev/next/jump, fit/zoom, contents/search/bookmark/display/refresh, back",
+      "frames": [
+        "pdf-multipage-overlay",
+        "pdf-next-page-overlay",
+        "pdf-reader-controls",
+        "pdf-selection-menu"
+      ],
+      "status": "OPEN",
+      "outstanding": "Real reader and native overlay captured; complete toolbar/focus/TOC/search/bookmarks/jump contract remains open"
+    },
+    {
+      "id": "R4-UX-08",
+      "requirement": "D06, UX-S02-READER — EPUB",
+      "approved_requirement": "Reflow text, contents/chapter/page navigation, bookmarks/search, typography controls, selection and resume",
+      "frames": [
+        "epub-ink-inventory",
+        "epub-reader",
+        "epub-reader-controls",
+        "epub-selection-menu"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual EPUB capture and selection; complete reader controls/reflow/navigation and ink relocation remain open"
+    },
+    {
+      "id": "R4-UX-09",
+      "requirement": "UX-S03-SELECTION — Reader contextual actions",
+      "approved_requirement": "Wide pane or narrow sheet; exact selection, highlight, add note, make flashcard, offline Tutor link; unavailable features labeled",
+      "frames": [
+        "epub-selection-menu",
+        "pdf-selection-menu",
+        "note-from-selection",
+        "tutor-from-selection",
+        "text-note-editor"
+      ],
+      "status": "OPEN",
+      "outstanding": "Wide edge-aligned selection overlay candidate; actual geometry, source visibility and owner design review remain open."
+    },
+    {
+      "id": "R4-UX-10",
+      "requirement": "D07, UX-S03-NOTES — Notes hub",
+      "approved_requirement": "Notebook-first, source-linked notes/highlights, filter/search/source return, title/edit/export",
+      "frames": [
+        "empty-extra-large-notes",
+        "empty-large-notes",
+        "empty-standard-notes",
+        "note-linked-detail",
+        "note-renamed",
+        "note-source-unavailable",
+        "note-from-selection",
+        "text-note-editor",
+        "text-note-register",
+        "highlight-register",
+        "epub-text-note-register",
+        "register-type-notes",
+        "register-type-highlights",
+        "register-no-match"
+      ],
+      "status": "OPEN",
+      "outstanding": "Typed and source-linked text notes, native selected passage register and protected learning backup implemented; actual persistence, visual, source and owner review remain open. Individual plaintext export and native ink/register synchronization disposition remain open."
+    },
+    {
+      "id": "R4-UX-11",
+      "requirement": "D08, handwriting — Standalone/linked notebook",
+      "approved_requirement": "Dominant ≥70% writable workspace, persistent tools, pen-only default; pressure, both erasers, undo/redo, visible Save/Back, no unsolicited keyboard, no refresh during strokes",
+      "frames": [
+        "notebook-native-tools",
+        "reader-controls"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual writable geometry, visible tools and no visible edit field; physical EMR partial eraser/palm rejection/save/back and latency remain open"
+    },
+    {
+      "id": "R4-UX-12",
+      "requirement": "D08, PDF markup / EPUB linked ink",
+      "approved_requirement": "Native page marks and notebook links; preserve exact edition, coordinate/anchor identity across navigation and layout",
+      "frames": [
+        "epub-ink-inventory",
+        "notebook-native-tools",
+        "pdf-multipage-overlay"
+      ],
+      "status": "OPEN",
+      "outstanding": "Native overlay and ink inventory; real PDF/EPUB ink handling and physical pen validation remain open"
+    },
+    {
+      "id": "R4-UX-13",
+      "requirement": "D09, UX-S04-PRACTICE — Practice hub",
+      "approved_requirement": "One primary hub: due cards, decks, question bank, quick practice, exam setup, mistakes/history",
+      "frames": [
+        "empty-extra-large-practice",
+        "empty-large-practice",
+        "empty-standard-practice",
+        "practice-checked-answer",
+        "practice-result-review"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual Practice hub and results; complete editor/mistakes and empty/error scenarios remain open"
+    },
+    {
+      "id": "R4-UX-14",
+      "requirement": "UX-S04-CARDS — Decks/editor/review",
+      "approved_requirement": "Deck CRUD; preview import; front/back editor; reveal then four ratings with schedule/source line and completion; explicit exit",
+      "frames": [
+        "cards-import-preview",
+        "flashcard-before-reveal",
+        "flashcard-revealed",
+        "flashcards-deck"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual reveal/review/import and persistence; editor, all ratings, source options and geometry remain open; revision-bound review remediation implemented; fresh device/host qualification required"
+    },
+    {
+      "id": "R4-UX-15",
+      "requirement": "UX-S04-PRACTICE — Bank/editor and untimed sessions",
+      "approved_requirement": "question type, options and correct controls, topic/count choice, check/explanation/source, saved history/mistakes",
+      "frames": [
+        "practice-checked-answer",
+        "practice-result-review",
+        "questions-import-preview"
+      ],
+      "status": "OPEN",
+      "outstanding": "Import plus practice sessions; question editor, all types and error/empty routes remain open; multiple-selection edit preserves selected answer labels; fresh execution required"
+    },
+    {
+      "id": "R4-UX-16",
+      "requirement": "UX-S04-EXAM — Setup",
+      "approved_requirement": "Explicit question count, duration, penalties, answered rules before Start, resume active",
+      "frames": [
+        "exam-rules",
+        "exam-setup-fields"
+      ],
+      "status": "OPEN",
+      "outstanding": "Explicit real rules and penalty; complete original setup layout and time validation still require reference review"
+    },
+    {
+      "id": "R4-UX-17",
+      "requirement": "UX-S04-EXAM — Active exam",
+      "approved_requirement": "Focused timer, visible numbered answered/flagged nav, clear/back/next, Save & leave/resume and confirm with counts",
+      "frames": [
+        "exam-flagged",
+        "exam-submit-confirm"
+      ],
+      "status": "OPEN",
+      "outstanding": "Real flags/jump/save/resume/submission; expiry and full exam navigator visual contract remain open"
+    },
+    {
+      "id": "R4-UX-18",
+      "requirement": "UX-S04-REVIEW — Exam/practice result",
+      "approved_requirement": "immutable score incl correct/incorrect/unanswered/topic, own/correct answers, explanations, source, wrong retry",
+      "frames": [
+        "exam-results",
+        "practice-result-review",
+        "exam-answer-review"
+      ],
+      "status": "OPEN",
+      "outstanding": "Real frozen answers and score; remaining review/source links and reference approval remain open"
+    },
+    {
+      "id": "R4-UX-19",
+      "requirement": "D10, UX-S05-TUTOR — Tutor hub",
+      "approved_requirement": "Private admission, Curriculum/Diagnostic/Lessons/Evidence/Planner/Preferences, clear offline vs future AI",
+      "frames": [
+        "empty-extra-large-tutor",
+        "empty-large-tutor",
+        "empty-standard-tutor",
+        "tutor-from-selection",
+        "tutor-populated",
+        "tutor-topic-detail"
+      ],
+      "status": "OPEN",
+      "outstanding": "Populated topic and materials overview candidate; approved single workspace retained. Actual populated states and detailed original Tutor workflow review remain open."
+    },
+    {
+      "id": "R4-UX-20",
+      "requirement": "UX-S05-TUTOR — Curriculum & detail",
+      "approved_requirement": "Subject->topics->objectives, prerequisite graph, selected TOC preview, explicit source links, edits",
+      "frames": [
+        "diagnostic-setup",
+        "tutor-lesson"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual authored lesson and mapped questions; full curriculum/TOC authoring and structured detail remain open"
+    },
+    {
+      "id": "R4-UX-21",
+      "requirement": "UX-S05-TUTOR — Preferences",
+      "approved_requirement": "Goal, level/language/pace/depth/budget/hint preferences with explicit reset",
+      "frames": [
+        "tutor-preferences"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual preferences dialog and persistence; reset/full editor parity open; confirmed reset implemented, fresh execution and history preservation required"
+    },
+    {
+      "id": "R4-UX-22",
+      "requirement": "UX-S05-TUTOR — Lesson",
+      "approved_requirement": "Structured explanation/example/check/hints/self-review, author/editor and explicit finish/save-leave",
+      "frames": [
+        "tutor-lesson"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual lesson save/resume; full structured authoring/hint modes remain open"
+    },
+    {
+      "id": "R4-UX-23",
+      "requirement": "UX-S05-TUTOR — Diagnostic/history",
+      "approved_requirement": "preview count/rules, save/resume, submit once, explicit discarded vs committed result",
+      "frames": [
+        "diagnostic-history",
+        "diagnostic-setup",
+        "diagnostic-active"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual diagnostic and history; preview, saved draft/resume and all types remain open"
+    },
+    {
+      "id": "R4-UX-24",
+      "requirement": "UX-S05-TUTOR — Evidence",
+      "approved_requirement": "separated coverage/recall/understanding; sample size, current vs historical and reasons",
+      "frames": [
+        "tutor-evidence"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual evidence lanes and correct response; historical/current detail remains open"
+    },
+    {
+      "id": "R4-UX-25",
+      "requirement": "UX-S05-PLAN — Planner",
+      "approved_requirement": "integrated Today/Tutor entry, budget, selectable/reorderable preview, reasons, accept, task actions/historic carry",
+      "frames": [
+        "planner-preview",
+        "today-goal-plan"
+      ],
+      "status": "OPEN",
+      "outstanding": "Actual plan reorder/accept and persistence; complete history/skip/defer layouts remain open"
+    },
+    {
+      "id": "R4-UX-26",
+      "requirement": "D11, UX-S01-SETTINGS — Appearance/reading/local settings",
+      "approved_requirement": "categorized wide rail/detail or narrow drilldown; three shell presets, reader/font/refresh, offline local safe restore; profiles/header as approved",
+      "frames": [
+        "empty-extra-large-settings",
+        "empty-large-settings",
+        "empty-standard-settings",
+        "settings-about",
+        "settings-privacy",
+        "settings-recovery",
+        "settings-library-storage",
+        "settings-reading",
+        "settings-tutor-practice"
+      ],
+      "status": "OPEN",
+      "outstanding": "Three typography presets and actual settings sections; all approved categories/admission/collection backup remain open"
+    },
+    {
+      "id": "R4-UX-27",
+      "requirement": "D12, UX-S06-ACCESS — Cross-screen accessibility and actual device",
+      "approved_requirement": "focus/labels, no clip, real 56dp touch, 60dp primary, 24dp padding, tablet/narrow large font, no IME during ink, actual visual/stylus QA",
+      "frames": [
+        "empty-extra-large-library",
+        "empty-extra-large-notes",
+        "empty-extra-large-practice",
+        "empty-extra-large-settings",
+        "empty-extra-large-today",
+        "empty-extra-large-tutor",
+        "empty-large-library",
+        "empty-large-notes",
+        "empty-large-practice",
+        "empty-large-settings",
+        "empty-large-today",
+        "empty-large-tutor",
+        "empty-standard-library",
+        "empty-standard-notes",
+        "empty-standard-practice",
+        "empty-standard-settings",
+        "empty-standard-today",
+        "empty-standard-tutor",
+        "epub-reader-controls",
+        "notebook-native-tools",
+        "pdf-reader-controls",
+        "reader-controls",
+        "preflight-today",
+        "preflight-library"
+      ],
+      "status": "OPEN",
+      "outstanding": "Measured navigation and canvas, accessibility nodes per capture; full focus order/clipping/cross-device orientation/EMR/performance and golden approval remain open"
+    }
+  ],
+  "physical_package": "org.vaachak.supernote.study.readerqa.r45visualqa",
+  "sdk": 27,
+  "device": "Supernote A5 X",
+  "serial": "${VAACHAK_STUDY_SERIAL}",
+  "expected_tests": {
+    "empty": [
+      "dev.jraghavan.inkread.StudyVisualContractTest#r43EmptyShellContract"
+    ],
+    "workflow": [
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#epubActualContinuousDialog",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#homeFieldsAccessibleSaveAndCancel",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#pdfActualContinuousReturnToHome",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#pdfActualMultiPageRestoration",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#pdfActualStaleAndZoomRefusal",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#pdfFragmentAndContinuousClearAndReject",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r42ActualCatalogCollectionsAndLinkedNotes",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r42ActualMultiPageCardSourceHandoff",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r42ActualPracticeExamPersistenceAndResults",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r42ActualSettingsAndFlashcardImports",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r42ActualTutorPlannerAndDiagnostic",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r44NativeNotebookControlsAndDurableBack",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r44ReaderControlsPdfEpub",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r4CatalogAndSourceDetails",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r4NavigationAndTypography",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r410ActualSelectionHandoffs",
+      "dev.jraghavan.inkread.StudyReaderDeviceTest#r411ActualTextNotesAndNativeHighlights"
+    ],
+    "notebook": [
+      "dev.jraghavan.inkread.StudyVisualContractTest#r43NativeNotebookGeometry"
+    ]
+  },
+  "dialog_actions": {
+    "cards-import-preview": [
+      "Confirm",
+      "Cancel"
+    ],
+    "questions-import-preview": [
+      "Confirm",
+      "Cancel"
+    ],
+    "epub-ink-inventory": [
+      "Close"
+    ],
+    "exam-rules": [
+      "Confirm",
+      "Cancel"
+    ],
+    "exam-submit-confirm": [
+      "Confirm",
+      "Cancel"
+    ],
+    "tutor-preferences": [
+      "Save",
+      "Cancel"
+    ],
+    "diagnostic-setup": [
+      "Confirm",
+      "Cancel"
+    ],
+    "text-note-editor": [
+      "Save",
+      "Cancel"
+    ],
+    "exam-setup-fields": [
+      "Save",
+      "Cancel"
+    ]
+  },
+  "selection_actions": {
+    "pdf-selection-menu": [
+      "Define",
+      "Copy",
+      "Highlight",
+      "Create flashcard",
+      "Add note",
+      "Ask offline Tutor",
+      "Add selected page to excerpt",
+      "Finish multi-page flashcard",
+      "Start continuous PDF excerpt (to page end)",
+      "Include whole intervening PDF page",
+      "Finish continuous PDF excerpt (from page start)",
+      "Clear multi-page excerpt"
+    ],
+    "epub-selection-menu": [
+      "Copy",
+      "Highlight",
+      "Create flashcard",
+      "Add note",
+      "Ask offline Tutor",
+      "Add selected page to excerpt",
+      "Finish multi-page flashcard",
+      "Start continuous EPUB excerpt (to page end)",
+      "Include whole intervening EPUB page",
+      "Finish continuous EPUB excerpt (from page start)",
+      "Clear multi-page excerpt"
+    ]
+  },
+  "reader_actions": {
+    "reader-controls": [
+      "Save & back",
+      "Marks",
+      "Notes",
+      "Contents",
+      "Search",
+      "Export",
+      "Dicts",
+      "Adjust",
+      "Auto",
+      "Refresh",
+      "Open",
+      "Zoom −",
+      "Zoom +"
+    ],
+    "pdf-reader-controls": [
+      "Save & back",
+      "Marks",
+      "Notes",
+      "Contents",
+      "Search",
+      "Export",
+      "Dicts",
+      "Adjust",
+      "Auto",
+      "Refresh",
+      "Open",
+      "Zoom −",
+      "Zoom +"
+    ],
+    "epub-reader-controls": [
+      "Save & back",
+      "Marks",
+      "Notes",
+      "Contents",
+      "Search",
+      "Export",
+      "Dicts",
+      "Adjust",
+      "Auto",
+      "Refresh",
+      "Open",
+      "Text −",
+      "Text +"
+    ]
+  },
+  "password_repair_lines": [
+    797,
+    799
+  ],
+  "capture_policy": {
+    "version": 1,
+    "quiet_ms": 5000,
+    "pair_gap_ms": 1250,
+    "notebook_native_recovery_limit": 1
+  },
+  "activity_actions": {
+    "note-from-selection": [
+      "Create linked notebook from selection"
+    ],
+    "tutor-from-selection": [
+      "Discard reader excerpt"
+    ],
+    "text-note-register": [
+      "Edit text note"
+    ],
+    "highlight-register": [
+      "Remove passage from register"
+    ],
+    "epub-text-note-register": [
+      "Return to selection start"
+    ],
+    "settings-library-storage": [
+      "Browse library"
+    ],
+    "settings-tutor-practice": [
+      "Learning preferences"
+    ],
+    "tutor-populated": [
+      "Browse learning path"
+    ],
+    "register-type-notes": [
+      "Type: Text notes"
+    ],
+    "register-type-highlights": [
+      "Type: Highlighted passages"
+    ],
+    "register-no-match": [
+      "Clear search"
+    ],
+    "exam-answer-review": [
+      "Back to exams"
+    ],
+    "tutor-topic-detail": [
+      "Start lesson"
+    ],
+    "diagnostic-active": [
+      "Submit diagnostic"
+    ]
+  }
+}
